@@ -420,13 +420,9 @@ The performance evaluation will use at least 50,000 transactions and measure:
 - Concurrency-related bottlenecks.
 
 
-## 17. Development Status
-
-**Current Phase: Day 4 Completed — Service Layer and Transaction Processing.**
-
 ### Completed Work
 
-#### Day 1 — Project Initialization and Environment Setup
+#### Day 1 : Project Initialization and Environment Setup
 
 - Spring Boot project initialization.
 - Maven project configuration.
@@ -434,7 +430,7 @@ The performance evaluation will use at least 50,000 transactions and measure:
 - Git repository initialization and GitHub integration.
 - Project package structure established.
 
-#### Day 2 — Database Design and Entity Implementation
+#### Day 2 : Database Design and Entity Implementation
 
 - Database architecture finalized with seven tables.
 - Entity Relationship Diagram documentation created.
@@ -443,24 +439,18 @@ The performance evaluation will use at least 50,000 transactions and measure:
 - Seven JPA entity classes implemented.
 - Entity relationships and enum mappings implemented.
 - Optimistic locking configured through JPA `@Version`.
-- Hibernate schema validation successful.
-- Entity persistence tests implemented and passed.
 
-#### Day 3 — Repository Layer and Integration Testing
+#### Day 3 : Repository Layer and Integration Testing
 
 - Seven Spring Data JPA repository interfaces implemented.
 - Derived query methods implemented across all repositories.
 - Custom JPQL query implemented in UserRepository.
-- Repository integration test classes implemented.
-- Repository queries tested against PostgreSQL.
 - SecurityEventOutcome enum introduced with `SUCCESS` and `FAILURE`.
 - SecurityEvent entity updated to use `@Enumerated(EnumType.STRING)`.
 - SecurityEventRepository updated to use the enum type.
-- Entity persistence tests updated after enum refactoring.
-- Repository test compilation and execution issues resolved.
-- Test suite executed successfully.
+- Entity persistence implementation updated after enum refactoring.
 
-#### Day 4 — Service Layer and Transaction Processing
+#### Day 4 : Service Layer and Transaction Processing
 
 **Service Implementation**
 
@@ -507,40 +497,59 @@ The performance evaluation will use at least 50,000 transactions and measure:
 - Rejected operations generate rejection audit records.
 - Audit recording participates in the existing database transaction.
 
-**Testing**
-
-- TransactionServiceImplementationTest implemented.
-- Deposit and withdrawal unit tests added.
-- Invalid amount validation tested.
-- Maximum transaction amount boundary tested.
-- Inactive account rejection tested.
-- Insufficient balance rejection tested.
-- TransactionServiceIntegrationTest implemented.
-- PostgreSQL integration tests cover deposit, withdrawal, insufficient balance rejection, and inactive account rejection.
-- Integration tests verify transaction persistence, balance updates, and audit records.
-
-#### Day 5 — Exception Handling and Validation Improvements
+#### Day 5 : Exception Handling and Validation Improvements
 
 **Exception Handling**
+
 - Introduced `InvalidTransactionAmountException`.
 - Updated transaction amount validation to use the custom exception.
 - Preserved compatibility by extending `IllegalArgumentException`.
 - Retained entity-level invariant protection in `Account.setBalance()`.
 
 **Entity Validation**
+
 - Added Jakarta Bean Validation constraints to Account.
 - Added Jakarta Bean Validation constraints to Customer.
 - Validated account numbers, customer relationships, account types, account status, and balances.
 - Validated customer names, phone numbers, and user relationships.
 - Enforced monetary precision using `@Digits(integer = 17, fraction = 2)`.
 
-**Testing**
-- Created `EntityValidationTest`.
-- Tested invalid and valid account properties.
-- Tested invalid and valid customer properties.
-- Resolved four initial validation test failures.
-- Full Maven test suite passed: 80 tests, 0 failures, 0 errors.
-- 
+#### Day 6 : Account-to-Account Fund Transfer and Transaction Safety
+
+**Fund Transfer Processing**
+
+- Implemented account-to-account transfer functionality.
+- Added source and destination account retrieval and validation.
+- Added account status validation for both accounts.
+- Rejected transfers between the same account.
+- Validated transaction amounts and source account balance.
+- Added destination account balance-limit validation.
+- Updated source and destination balances atomically.
+- Recorded successful transfer transactions and audit events.
+
+**Transfer Failure Handling**
+
+- Implemented persistence of rejected transfer transactions.
+- Integrated `FailedTransactionRepository` into transfer rejection handling.
+- Recorded failure category, failure reason, and failure stage.
+- Handled insufficient balance, inactive accounts, same-account transfers, and destination balance-limit violations.
+- Ensured rejected transfers do not change account balances.
+- Maintained atomicity between transaction records, failed-transaction records, and audit records.
+
+**Concurrency and Transaction Consistency**
+
+- Retained optimistic locking using JPA `@Version`.
+- Added concurrency handling for conflicting account updates.
+- Verified that concurrent updates cannot silently overwrite one another.
+- Preserved transaction rollback behavior when audit processing fails.
+
+**Database Improvements**
+
+- Updated the transaction account-structure CHECK constraint.
+- Allowed rejected same-account transfers to be persisted.
+- Standardized database constraint naming.
+- Updated `schema.sql` to reflect the revised database constraints.
+
 ### Development Progress
 
 | Day | Focus | Status |
@@ -550,8 +559,9 @@ The performance evaluation will use at least 50,000 transactions and measure:
 | Day 3 | Repository Layer and Integration Testing | Completed |
 | Day 4 | Service Layer and Transaction Processing | Completed |
 | Day 5 | Exception Handling and Validation Improvements | Completed |
-| Day 6 | Account-to-Account Fund Transfer | Upcoming |
+| Day 6 | Account-to-Account Fund Transfer and Transaction Safety | Completed |
+| Day 7 | Authentication and Authorization | Upcoming |
 
 ### Next Phase
 
-**Day 6 — Account-to-Account Fund Transfer**
+**Day 7 — Authentication and Authorization**
