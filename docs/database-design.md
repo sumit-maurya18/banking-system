@@ -115,14 +115,18 @@ Stores the primary record of every transaction request.
 | WITHDRAWAL | NOT NULL | NULL |
 | TRANSFER | NOT NULL | NOT NULL |
 
-Additional constraint:
-- A transfer cannot have the same source and destination account.
+**Additional constraints:**
+
+- A transfer cannot use the same source and destination account unless its status is `REJECTED`.
+- Transaction-specific source and destination account requirements are enforced through database CHECK constraints.
+- Transaction amounts must be greater than zero.
 
 **Note:**
 - `id` is the internal database primary key.
 - `transaction_id` is the unique external transaction identifier used for idempotency.
 - The unique constraint on `transaction_id` prevents duplicate transaction records.
 - The transaction status represents the final processing outcome or current processing state.
+- Rejected transfers are retained as transaction records for failure tracking and auditing.
 
 ### 2.5 TRANSACTION_AUDIT
 
@@ -160,10 +164,15 @@ Stores structured information about unsuccessful transactions.
 | created_at | TIMESTAMPTZ | NOT NULL |
 
 **Note:**
+
 - A transaction can have zero or one failure record.
 - The unique constraint on `transaction_record_id` prevents duplicate failure records.
-- Rejected business operations and unexpected technical failures should have traceable reasons.
+- Rejected transfer operations are persisted in this table.
+- Failure details include error category, failure reason, and failure stage.
+- Transfer rejection categories include `INSUFFICIENT_BALANCE`, `ACCOUNT_STATUS`, `SAME_ACCOUNT`, and `BALANCE_LIMIT`.
+- Failure records are associated with their original transaction through `transaction_record_id`.
 - This table complements, rather than replaces, transaction audit records.
+- Failure-record persistence for deposit and withdrawal rejection paths is not yet implemented.
 
 ### 2.7 SECURITY_EVENTS
 
@@ -206,7 +215,7 @@ Stores basic security-related events.
 
 ## 4. Database Integrity Rules
 
-The database enforce the following rules:
+The database enforces the following rules:
 
 1. Every table must have a primary key.
 2. User email, customer phone number, account number, and transaction identifier must be unique.
@@ -214,9 +223,22 @@ The database enforce the following rules:
 4. Account balances cannot be negative.
 5. Transaction amounts must be greater than zero.
 6. Transaction-specific source and destination account rules must be enforced.
-7. A transfer cannot use the same account as both source and destination.
+7. Same-account transfers are permitted only when their transaction status is `REJECTED`.
 8. Duplicate transaction identifiers must not create duplicate financial operations.
-9. Historical financial records must not be accidentally deleted.
+9. A transaction can have at most one associated failure record.
+10. Historical financial records must not be accidentally deleted.
+
+### Constraint Naming Convention
+
+Database constraints follow standardized naming prefixes:
+
+| Prefix | Constraint Type | Example |
+|---|---|---|
+| `pk_` | Primary Key | `pk_accounts` |
+| `fk_` | Foreign Key | `fk_transactions_source_account` |
+| `uq_` | Unique | `uq_accounts_account_number` |
+| `ck_` | Check | `ck_transactions_account_structure` |
+| `nn_` | Not Null | `nn_accounts_balance` |
 
 ### Referential deletion policy
 
@@ -259,35 +281,46 @@ Floating-point types such as REAL and DOUBLE PRECISION must not be used for fina
 
 ## 7. Transaction Processing and Consistency
 
-Financial operations must execute within database transactions.
+Financial operations execute within database transactions using Spring's declarative transaction management.
 
-The processing flow is:
+### Transfer Processing Flow
 
-1. Receive the transaction request.
-2. Validate transaction details.
-3. Check the unique transaction identifier.
-4. Begin the database transaction.
-5. Lock or safely update the required account records.
-6. Validate account status and available balance.
-7. Apply the balance changes.
-8. Update transaction status and persist audit information.
-9. Commit the database transaction.
-10. Return success only after the commit succeeds.
+1. Receive the transfer request.
+2. Validate the transaction amount.
+3. Retrieve source and destination accounts.
+4. Validate account existence and account status.
+5. Reject transfers involving the same account.
+6. Validate source account balance.
+7. Validate destination account balance limits.
+8. Create and persist the transaction record.
+9. Update source and destination account balances.
+10. Record transaction audit information.
+11. Commit the database transaction.
 
-If processing fails, monetary changes must be rolled back.
+### Transfer Rejection Flow
 
-Failure information that must survive rollback will be persisted using an appropriate independent transaction boundary.
+When a transfer fails business validation:
 
----
+1. Mark the transaction as `REJECTED`.
+2. Persist the rejected transaction record.
+3. Create the associated `FailedTransaction` record.
+4. Record the failure category, reason, and processing stage.
+5. Persist the transaction audit record.
+6. Commit the rejected transaction and its failure information without modifying account balances.
+
+All these database operations participate in the same transaction boundary.
+
+If an unexpected persistence failure occurs, the entire database transaction must roll back, including account balance changes, transaction records, failure records, and audit records.
 
 ## 8. Concurrency Control
 
 The project uses database-level concurrency control to prevent simultaneous operations from corrupting account balances.
 
-The account entity includes a version field for optimistic locking support through JPA's `@Version`.
-
-The final transaction-processing implementation must demonstrate safe handling of concurrent withdrawals and transfers.
-
-For transfers involving multiple accounts, account locking must follow a deterministic order to reduce deadlock risk.
-
+- The Account entity uses JPA's `@Version` annotation for optimistic locking.
+- Conflicting concurrent updates are detected through version checks.
+- Transfers update source and destination accounts within one database transaction.
+- Account balance consistency is maintained through atomic transaction processing.
+- Rejected transfers do not modify account balances.
+- Unexpected processing failures trigger transaction rollback.
+-Optimistic locking is retained as the account concurrency-control strategy.
 ---
