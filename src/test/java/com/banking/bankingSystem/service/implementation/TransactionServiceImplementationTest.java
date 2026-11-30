@@ -7,13 +7,14 @@ import com.banking.bankingSystem.enums.AccountStatus;
 import com.banking.bankingSystem.enums.TransactionStatus;
 import com.banking.bankingSystem.enums.TransactionType;
 
+import com.banking.bankingSystem.entity.FailedTransaction;
+import com.banking.bankingSystem.repository.FailedTransactionRepository;
 import com.banking.bankingSystem.repository.TransactionRepository;
 import com.banking.bankingSystem.service.AccountService;
 import com.banking.bankingSystem.service.TransactionAuditService;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -39,10 +40,17 @@ class TransactionServiceImplementationTest {
     @Mock
     private Account account;
 
+    @Mock
+    private Account destinationAccount;
+
     @InjectMocks
     private TransactionServiceImplementation transactionService;
 
+    @Mock
+    private FailedTransactionRepository failedTransactionRepository;
+
     private final Long accountId = 1L;
+    private final Long destinationAccountId = 2L;
 
     // ---------------- TEST HELPERS ----------------
 
@@ -79,6 +87,233 @@ class TransactionServiceImplementationTest {
                 eq(result),
                 anyLong(),
                 eq(message)
+        );
+    }
+
+    private void verifyFailedTransaction(
+            Transaction transaction,
+            String errorCategory,
+            String reason
+    ) {
+
+        ArgumentCaptor<FailedTransaction> captor =
+                ArgumentCaptor.forClass(FailedTransaction.class);
+
+        verify(failedTransactionRepository).save(captor.capture());
+
+        FailedTransaction failure = captor.getValue();
+
+        assertSame(transaction, failure.getTransaction());
+        assertEquals(errorCategory, failure.getErrorCategory());
+        assertEquals(reason, failure.getFailureReason());
+        assertEquals("TRANSFER_VALIDATION", failure.getFailureStage());
+    }
+
+
+    @Test
+    void transferShouldUpdateBothBalancesAndSaveSuccessfulTransaction() {
+
+        // Arrange
+        BigDecimal sourceBalance = new BigDecimal("1000.00");
+        BigDecimal destinationBalance = new BigDecimal("500.00");
+        BigDecimal amount = new BigDecimal("300.00");
+
+        when(accountService.getAccountById(accountId))
+                .thenReturn(account);
+
+        when(accountService.getAccountById(destinationAccountId))
+                .thenReturn(destinationAccount);
+
+        when(account.getStatus())
+                .thenReturn(AccountStatus.ACTIVE);
+
+        when(destinationAccount.getStatus())
+                .thenReturn(AccountStatus.ACTIVE);
+
+        when(account.getBalance())
+                .thenReturn(sourceBalance);
+
+        when(destinationAccount.getBalance())
+                .thenReturn(destinationBalance);
+
+        prepareTransactionSave();
+
+        // Act
+        Transaction result = transactionService.transfer(
+                accountId,
+                destinationAccountId,
+                amount
+        );
+
+        // Assert: Both balances updated
+        verify(account).setBalance(new BigDecimal("700.00"));
+
+        verify(destinationAccount).setBalance(new BigDecimal("800.00"));
+
+        // Assert: Transaction details
+        assertEquals(TransactionType.TRANSFER, result.getTransactionType());
+        assertEquals(TransactionStatus.SUCCESS, result.getStatus());
+        assertEquals(amount, result.getAmount());
+
+        assertSame(account, result.getSourceAccount());
+        assertSame(destinationAccount, result.getDestinationAccount());
+
+        assertNotNull(result.getTransactionId());
+        assertNotNull(result.getCompletedAt());
+
+        // Assert: Transaction persistence
+        verify(transactionRepository).save(result);
+        verify(failedTransactionRepository, never())
+                .save(any(FailedTransaction.class));
+
+        // Assert: Audit persistence
+        verifyAudit(
+                result,
+                "TRANSACTION_COMPLETED",
+                "TRANSFER",
+                "SUCCESS",
+                "Account-to-account transfer completed successfully."
+        );
+    }
+
+    // TRANSFER REJECTION TESTS
+
+    @Test
+    void transferShouldRejectInsufficientSourceBalance() {
+
+        when(accountService.getAccountById(accountId))
+                .thenReturn(account);
+
+        when(accountService.getAccountById(destinationAccountId))
+                .thenReturn(destinationAccount);
+
+        when(account.getStatus()).thenReturn(AccountStatus.ACTIVE);
+        when(destinationAccount.getStatus()).thenReturn(AccountStatus.ACTIVE);
+
+        when(account.getBalance()).thenReturn(new BigDecimal("100.00"));
+
+        prepareTransactionSave();
+
+        Transaction result = transactionService.transfer(
+                accountId,
+                destinationAccountId,
+                new BigDecimal("500.00")
+        );
+
+        assertEquals(TransactionStatus.REJECTED, result.getStatus());
+
+        verify(account, never()).setBalance(any());
+        verify(destinationAccount, never()).setBalance(any());
+
+        verifyAudit(
+                result,
+                "TRANSACTION_REJECTED",
+                "TRANSFER",
+                "REJECTED",
+                "Insufficient balance in source account."
+        );
+
+        verifyFailedTransaction(
+                result,
+                "INSUFFICIENT_BALANCE",
+                "Insufficient balance in source account."
+        );
+    }
+
+    @Test
+    void transferShouldRejectInactiveSourceAccount() {
+
+        when(accountService.getAccountById(accountId))
+                .thenReturn(account);
+
+        when(accountService.getAccountById(destinationAccountId))
+                .thenReturn(destinationAccount);
+
+        when(account.getStatus()).thenReturn(AccountStatus.INACTIVE);
+
+        prepareTransactionSave();
+
+        Transaction result = transactionService.transfer(
+                accountId,
+                destinationAccountId,
+                new BigDecimal("100.00")
+        );
+
+        assertEquals(TransactionStatus.REJECTED, result.getStatus());
+
+        verify(account, never()).setBalance(any());
+        verify(destinationAccount, never()).setBalance(any());
+
+        verify(transactionRepository).save(result);
+
+        verifyFailedTransaction(
+                result,
+                "ACCOUNT_STATUS",
+                "Source or destination account is not active."
+        );
+    }
+
+    @Test
+    void transferShouldRejectInactiveDestinationAccount() {
+
+        when(accountService.getAccountById(accountId))
+                .thenReturn(account);
+
+        when(accountService.getAccountById(destinationAccountId))
+                .thenReturn(destinationAccount);
+
+        when(account.getStatus()).thenReturn(AccountStatus.ACTIVE);
+        when(destinationAccount.getStatus()).thenReturn(AccountStatus.INACTIVE);
+
+        prepareTransactionSave();
+
+        Transaction result = transactionService.transfer(
+                accountId,
+                destinationAccountId,
+                new BigDecimal("100.00")
+        );
+
+        assertEquals(TransactionStatus.REJECTED, result.getStatus());
+
+        verify(account, never()).setBalance(any());
+        verify(destinationAccount, never()).setBalance(any());
+
+        verify(transactionRepository).save(result);
+
+        verifyFailedTransaction(
+                result,
+                "ACCOUNT_STATUS",
+                "Source or destination account is not active."
+        );
+    }
+
+    @Test
+    void transferShouldRejectSameSourceAndDestinationAccount() {
+
+        when(accountService.getAccountById(accountId))
+                .thenReturn(account);
+
+        prepareTransactionSave();
+
+        Transaction result = transactionService.transfer(
+                accountId,
+                accountId,
+                new BigDecimal("100.00")
+        );
+
+        assertEquals(TransactionStatus.REJECTED, result.getStatus());
+
+        assertSame(account, result.getSourceAccount());
+        assertSame(account, result.getDestinationAccount());
+
+        verify(account, never()).setBalance(any());
+
+        verify(transactionRepository).save(result);
+
+        verifyFailedTransaction(
+                result,
+                "SAME_ACCOUNT",
+                "Source and destination accounts must be different."
         );
     }
 

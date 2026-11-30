@@ -13,6 +13,9 @@ import com.banking.bankingSystem.service.AccountService;
 import com.banking.bankingSystem.service.TransactionService;
 import com.banking.bankingSystem.service.TransactionAuditService;
 
+import com.banking.bankingSystem.entity.FailedTransaction;
+import com.banking.bankingSystem.repository.FailedTransactionRepository;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.banking.bankingSystem.exceptions.InvalidTransactionAmountException;
@@ -30,15 +33,18 @@ public class TransactionServiceImplementation implements TransactionService {
     private final AccountService accountService;
     private final TransactionRepository transactionRepository;
     private final TransactionAuditService transactionAuditService;
+    private final FailedTransactionRepository failedTransactionRepository;
 
     public TransactionServiceImplementation(
             AccountService accountService,
             TransactionRepository transactionRepository,
-            TransactionAuditService transactionAuditService
+            TransactionAuditService transactionAuditService,
+            FailedTransactionRepository failedTransactionRepository
     ) {
         this.accountService = accountService;
         this.transactionRepository = transactionRepository;
         this.transactionAuditService = transactionAuditService;
+        this.failedTransactionRepository = failedTransactionRepository;
     }
 
     // --------------------------------------------------
@@ -201,6 +207,160 @@ public class TransactionServiceImplementation implements TransactionService {
                 "SUCCESS",
                 startTime,
                 "Withdrawal completed successfully"
+        );
+
+        return savedTransaction;
+    }
+
+
+    // --------------------------------------------------
+    // ACCOUNT-TO-ACCOUNT TRANSFER
+    // --------------------------------------------------
+
+    @Override
+    @Transactional
+    public Transaction transfer(
+            Long sourceAccountId,
+            Long destinationAccountId,
+            BigDecimal amount
+    ) {
+
+        long startTime = System.nanoTime();
+
+        // Step 1: Validate transaction amount
+        validateAmount(amount);
+
+        // Step 2: Retrieve both accounts
+        Account sourceAccount =
+                accountService.getAccountById(sourceAccountId);
+
+        Account destinationAccount =
+                accountService.getAccountById(destinationAccountId);
+
+        // Step 3: Create transfer transaction
+        Transaction transaction = createTransaction(
+                sourceAccount,
+                amount,
+                TransactionType.TRANSFER
+        );
+
+        transaction.setDestinationAccount(destinationAccount);
+
+        // Step 4: Reject transfer between the same account
+        if (sourceAccountId.equals(destinationAccountId)) {
+
+            return rejectTransfer(
+                    transaction,
+                    startTime,
+                    "SAME_ACCOUNT",
+                    "Source and destination accounts must be different."
+            );
+        }
+
+        // Step 5: Validate both account statuses
+        if (sourceAccount.getStatus() != AccountStatus.ACTIVE
+                || destinationAccount.getStatus() != AccountStatus.ACTIVE) {
+
+            return rejectTransfer(
+                    transaction,
+                    startTime,
+                    "ACCOUNT_STATUS",
+                    "Source or destination account is not active."
+            );
+        }
+
+        // Step 6: Check sufficient source balance
+        if (sourceAccount.getBalance().compareTo(amount) < 0) {
+
+            return rejectTransfer(
+                    transaction,
+                    startTime,
+                    "INSUFFICIENT_BALANCE",
+                    "Insufficient balance in source account."
+            );
+        }
+
+        // Step 7: Calculate updated balances
+        BigDecimal updatedSourceBalance =
+                sourceAccount.getBalance().subtract(amount);
+
+        BigDecimal updatedDestinationBalance =
+                destinationAccount.getBalance().add(amount);
+
+        // Step 8: Validate destination balance precision limit
+        if (updatedDestinationBalance.compareTo(MAX_TRANSACTION_AMOUNT) > 0) {
+
+            return rejectTransfer(
+                    transaction,
+                    startTime,
+                    "BALANCE_LIMIT",
+                    "Destination account balance exceeds the supported limit."
+            );
+        }
+
+        // Step 9: Update both account balances
+        sourceAccount.setBalance(updatedSourceBalance);
+        destinationAccount.setBalance(updatedDestinationBalance);
+
+        // Step 10: Mark transaction successful
+        transaction.setStatus(TransactionStatus.SUCCESS);
+        transaction.setCompletedAt(Instant.now());
+
+        // Step 11: Persist transaction
+        Transaction savedTransaction =
+                transactionRepository.save(transaction);
+
+        // Step 12: Record audit
+        recordAudit(
+                savedTransaction,
+                "TRANSACTION_COMPLETED",
+                "TRANSFER",
+                "SUCCESS",
+                startTime,
+                "Account-to-account transfer completed successfully."
+        );
+
+        return savedTransaction;
+    }
+
+    // --------------------------------------------------
+    // TRANSFER REJECTION
+    // --------------------------------------------------
+
+    private Transaction rejectTransfer(
+            Transaction transaction,
+            long startTime,
+            String errorCategory,
+            String reason
+    ) {
+
+        // Step 1: Mark transaction as rejected
+        transaction.setStatus(TransactionStatus.REJECTED);
+        transaction.setCompletedAt(Instant.now());
+
+        // Step 2: Persist main transaction record
+        Transaction savedTransaction =
+                transactionRepository.save(transaction);
+
+        // Step 3: Create failure record
+        FailedTransaction failedTransaction = new FailedTransaction();
+
+        failedTransaction.setTransaction(savedTransaction);
+        failedTransaction.setErrorCategory(errorCategory);
+        failedTransaction.setFailureReason(reason);
+        failedTransaction.setFailureStage("TRANSFER_VALIDATION");
+
+        // Step 4: Persist failure record
+        failedTransactionRepository.save(failedTransaction);
+
+        // Step 5: Record audit event
+        recordAudit(
+                savedTransaction,
+                "TRANSACTION_REJECTED",
+                "TRANSFER",
+                "REJECTED",
+                startTime,
+                reason
         );
 
         return savedTransaction;
