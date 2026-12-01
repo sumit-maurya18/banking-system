@@ -53,22 +53,73 @@ Planned system capabilities:
 ```text
 banking-system/
 │
+├── .git/
+├── .idea/
+├── .mvn/
+├── database/
 ├── docs/
-│   ├── erd.md
-│   └── database-design.md
+│   ├── database-design.md
+│   └── erd.md
 │
 ├── src/
 │   ├── main/
 │   │   ├── java/
-│   │   │   └── com/banking/bankingSystem/
-│   │   │       ├── config/
-│   │   │       ├── controller/
-│   │   │       ├── dto/
-│   │   │       ├── entity/
-│   │   │       ├── enums/
-│   │   │       ├── exception/
-│   │   │       ├── repository/
-│   │   │       └── service/
+│   │   │   └── com/
+│   │   │       └── banking/
+│   │   │           └── bankingSystem/
+│   │   │               ├── BankingSystemApplication.java
+│   │   │               │
+│   │   │               ├── config/
+│   │   │               │   └── TransactionExecutorConfig.java
+│   │   │               │
+│   │   │               ├── controller/
+│   │   │               │
+│   │   │               ├── dto/
+│   │   │               │
+│   │   │               ├── entity/
+│   │   │               │   ├── Account.java
+│   │   │               │   ├── Customer.java
+│   │   │               │   ├── FailedTransaction.java
+│   │   │               │   ├── SecurityEvent.java
+│   │   │               │   ├── Transaction.java
+│   │   │               │   ├── TransactionAudit.java
+│   │   │               │   └── User.java
+│   │   │               │
+│   │   │               ├── enums/
+│   │   │               │   ├── AccountStatus.java
+│   │   │               │   ├── AccountType.java
+│   │   │               │   ├── SecurityEventOutcome.java
+│   │   │               │   ├── TransactionStatus.java
+│   │   │               │   ├── TransactionType.java
+│   │   │               │   ├── UserRole.java
+│   │   │               │   └── UserStatus.java
+│   │   │               │
+│   │   │               ├── exceptions/
+│   │   │               │   ├── AccountNotActiveException.java
+│   │   │               │   ├── AccountNotFoundException.java
+│   │   │               │   ├── AccountOwnershipException.java
+│   │   │               │   ├── GlobalExceptionHandler.java
+│   │   │               │   └── InvalidTransactionAmountException.java
+│   │   │               │
+│   │   │               ├── repository/
+│   │   │               │   ├── AccountRepository.java
+│   │   │               │   ├── CustomerRepository.java
+│   │   │               │   ├── FailedTransactionRepository.java
+│   │   │               │   ├── SecurityEventRepository.java
+│   │   │               │   ├── TransactionAuditRepository.java
+│   │   │               │   ├── TransactionRepository.java
+│   │   │               │   └── UserRepository.java
+│   │   │               │
+│   │   │               └── service/
+│   │   │                   ├── AccountService.java
+│   │   │                   ├── TransactionAuditService.java
+│   │   │                   ├── TransactionProcessingService.java
+│   │   │                   ├── TransactionService.java
+│   │   │                   │
+│   │   │                   └── implementation/
+│   │   │                       ├── AccountServiceImplementation.java
+│   │   │                       ├── TransactionAuditServiceImplementation.java
+│   │   │                       └── TransactionServiceImplementation.java
 │   │   │
 │   │   └── resources/
 │   │       ├── static/
@@ -78,23 +129,52 @@ banking-system/
 │   │
 │   └── test/
 │       └── java/
-│           └── com/banking/bankingSystem/
-│               ├── BankingSystemApplicationTests.java
-│               ├── entity/
-│               │   └── EntityPersistenceTest.java
-│               └── repository/
-│                   ├── UserRepositoryTest.java
-│                   ├── AccountRepositoryTest.java
-│                   ├── CustomerRepositoryTest.java
-│                   ├── TransactionRepositoryTest.java
-│                   ├── FailedTransactionRepositoryTest.java
-│                   ├── TransactionAuditRepositoryTest.java
-│                   └── SecurityEventRepositoryTest.java
+│           └── com/
+│               └── banking/
+│                   └── bankingSystem/
+│                       ├── BankingSystemApplicationTests.java
+│                       │
+│                       ├── config/
+│                       │   └── TransactionExecutorConfigTest.java
+│                       │
+│                       ├── entity/
+│                       │   ├── EntityPersistenceTest.java
+│                       │   └── EntityValidationTest.java
+│                       │
+│                       ├── exceptions/
+│                       │   └── GlobalExceptionHandlerTest.java
+│                       │
+│                       ├── repository/
+│                       │   ├── AccountRepositoryTest.java
+│                       │   ├── CustomerRepositoryTest.java
+│                       │   ├── FailedTransactionRepositoryTest.java
+│                       │   ├── SecurityEventRepositoryTest.java
+│                       │   ├── TransactionAuditRepositoryTest.java
+│                       │   ├── TransactionRepositoryTest.java
+│                       │   └── UserRepositoryTest.java
+│                       │
+│                       └── service/
+│                           ├── AccountConcurrencyIntegrationTest.java
+│                           ├── TransactionProcessingConcurrencyIntegrationTest.java
+│                           ├── TransactionProcessingServiceTest.java
+│                           ├── TransactionRollbackIntegrationTest.java
+│                           │
+│                           └── implementation/
+│                               ├── AccountServiceImplementationTest.java
+│                               ├── TransactionAuditServiceImplementationTest.java
+│                               ├── TransactionServiceImplementationTest.java
+│                               └── TransactionServiceIntegrationTest.java
 │
+├── target/                  # Generated Maven build output
+├── .env
+├── .gitattributes
 ├── .gitignore
-├── pom.xml
+├── banking-system.iml
+├── classpath.txt
+├── HELP.md
 ├── mvnw
 ├── mvnw.cmd
+├── pom.xml
 └── README.md
 ```
 
@@ -377,14 +457,41 @@ Test coverage includes:
 
 ## 14. Concurrency and Transaction Safety
 
-Planned concurrency and transaction-safety mechanisms:
+The system implements concurrent transaction processing using a bounded `ThreadPoolExecutor` and asynchronous execution through `CompletableFuture`.
 
-- A bounded ThreadPoolExecutor for controlled concurrent execution.
+Implemented mechanisms:
+
+- Bounded `ThreadPoolExecutor` for controlled concurrent execution.
+- Configurable core pool size and maximum pool size.
+- Configurable queue capacity and keep-alive time.
+- Named worker threads using the `bank-transaction-` prefix.
+- `AbortPolicy` for handling executor saturation.
+- Asynchronous deposit, withdrawal, and transfer processing through `CompletableFuture`.
+- Separate transaction execution through Spring-managed transactional service methods.
 - Database transactions for atomic financial operations.
 - Optimistic locking through JPA `@Version`.
-- Controlled retry handling for optimistic locking conflicts.
-- Deterministic account access ordering during fund transfers.
-- Unique transaction identifiers for duplicate request prevention.
+- Integration tests for concurrent account updates and concurrent withdrawals.
+
+The executor configuration is maintained in:
+
+```text
+src/main/java/com/banking/bankingSystem/config/TransactionExecutorConfig.java
+```
+
+The asynchronous transaction-processing service is maintained in:
+
+```text
+src/main/java/com/banking/bankingSystem/service/TransactionProcessingService.java
+```
+
+The executor properties are configured in `application.properties`:
+
+```properties
+banking.transaction.executor.core-pool-size=4
+banking.transaction.executor.max-pool-size=8
+banking.transaction.executor.queue-capacity=100
+banking.transaction.executor.keep-alive-seconds=60
+```
 
 The system must prevent invalid balances and ensure that concurrent withdrawals cannot collectively withdraw more money than an account holds.
 
@@ -550,6 +657,27 @@ The performance evaluation will use at least 50,000 transactions and measure:
 - Standardized database constraint naming.
 - Updated `schema.sql` to reflect the revised database constraints.
 
+#### Day 7: Concurrent Transaction Processing
+
+**Thread Pool Configuration**
+    - Created `TransactionExecutorConfig.java`.
+    - Configured a bounded `ThreadPoolExecutor`.
+    - Added configurable core pool size, maximum pool size, queue capacity, and keep-alive time.
+    - Configured named worker threads using the `bank-transaction-` prefix.
+    - Implemented `AbortPolicy` for handling executor overload.
+
+**Asynchronous Transaction Processing**
+    - Created `TransactionProcessingService.java`.
+    - Implemented asynchronous methods for deposits, withdrawals, and account-to-account transfers.
+    - Used `CompletableFuture` for asynchronous execution.
+    - Handled task-submission failures caused by executor rejection.
+
+**Transaction and Concurrency Safety**
+    - Retained the existing transactional service methods.
+    - Preserved optimistic locking through JPA `@Version`.
+    - Used the configured executor for concurrent transaction processing.
+---
+
 ### Development Progress
 
 | Day | Focus | Status |
@@ -560,8 +688,8 @@ The performance evaluation will use at least 50,000 transactions and measure:
 | Day 4 | Service Layer and Transaction Processing | Completed |
 | Day 5 | Exception Handling and Validation Improvements | Completed |
 | Day 6 | Account-to-Account Fund Transfer and Transaction Safety | Completed |
-| Day 7 | Authentication and Authorization | Upcoming |
+| Day 7 | Authentication and Authorization | Completed |
 
 ### Next Phase
 
-**Day 7 — Authentication and Authorization**
+**Day 8 — Idempotency and Duplicate Transaction Prevention**
