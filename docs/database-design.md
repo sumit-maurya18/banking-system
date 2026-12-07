@@ -5,7 +5,7 @@
 
 The Banking System uses PostgreSQL as its relational database.
 
-The database contains seven tables:
+The database contains eight tables:
 
 1. `users`
 2. `customers`
@@ -14,6 +14,7 @@ The database contains seven tables:
 5. `transaction_audit`
 6. `failed_transactions`
 7. `security_events`
+8. `idempotency_records`
 
 ---
 
@@ -123,8 +124,9 @@ Stores the primary record of every transaction request.
 
 **Note:**
 - `id` is the internal database primary key.
-- `transaction_id` is the unique external transaction identifier used for idempotency.
-- The unique constraint on `transaction_id` prevents duplicate transaction records.
+- `transaction_id` is the server-generated unique transaction identifier.
+- `transaction_id` is separate from the client-supplied idempotency key.
+- Idempotency is managed through the `idempotency_records` table.
 - The transaction status represents the final processing outcome or current processing state.
 - Rejected transfers are retained as transaction records for failure tracking and auditing.
 
@@ -197,6 +199,30 @@ Stores basic security-related events.
 - Never store passwords, password hashes, authentication tokens, or other credentials in security-event records.
 - This table is intended for basic security-event tracking, not advanced security monitoring.
 
+### 2.8 IDEMPOTENCY_RECORDS
+
+Stores idempotency information associated with transaction requests to prevent duplicate financial processing.
+
+| Column | PostgreSQL Type | Constraints |
+|---|---|---|
+| idempotency_key | VARCHAR(100) | Primary Key |
+| request_hash | VARCHAR(64) | NOT NULL |
+| transaction_id | BIGINT | Foreign Key, UNIQUE, NOT NULL |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
+
+**Note:**
+- `idempotency_key` is supplied by the client and uniquely identifies a logical transaction request.
+- The same key must be reused when retrying the same logical request.
+- A new logical transaction request must use a new idempotency key.
+- `request_hash` stores the SHA-256 hash of the normalized transaction request payload.
+- The request hash includes transaction type, relevant account identifiers, and normalized transaction amount.
+- `transaction_id` references `transactions.id`, not `transactions.transaction_id`.
+- A repeated key with the same request hash returns the original transaction result without reprocessing.
+- Reusing an existing key with a different request hash must be rejected.
+- Business-rejected transactions must also have associated idempotency records.
+- Idempotency records must be persisted atomically with their associated transactions.
+- The foreign key uses `ON DELETE RESTRICT`.
+
 ---
 
 ## 3. Relationships
@@ -210,6 +236,7 @@ Stores basic security-related events.
 | TRANSACTIONS | TRANSACTION_AUDIT | One-to-many |
 | TRANSACTIONS | FAILED_TRANSACTIONS | One-to-zero-or-one |
 | USERS | SECURITY_EVENTS | One-to-many |
+| TRANSACTIONS | IDEMPOTENCY_RECORDS | One-to-zero-or-one |
 
 ---
 
@@ -218,15 +245,18 @@ Stores basic security-related events.
 The database enforces the following rules:
 
 1. Every table must have a primary key.
-2. User email, customer phone number, account number, and transaction identifier must be unique.
+2. User email, customer phone number, account number, transaction identifier, and idempotency key must be unique.
 3. Foreign keys must maintain referential integrity.
 4. Account balances cannot be negative.
 5. Transaction amounts must be greater than zero.
 6. Transaction-specific source and destination account rules must be enforced.
 7. Same-account transfers are permitted only when their transaction status is `REJECTED`.
-8. Duplicate transaction identifiers must not create duplicate financial operations.
-9. A transaction can have at most one associated failure record.
-10. Historical financial records must not be accidentally deleted.
+8. Reusing an idempotency key with the same request hash must not create another financial transaction.
+9. Reusing an idempotency key with a different request hash must be rejected.
+10. Each idempotency record must reference an existing transaction.
+11. A transaction can have at most one associated idempotency record.
+12. A transaction can have at most one associated failure record.
+13. Historical financial records must not be accidentally deleted.
 
 ### Constraint Naming Convention
 
@@ -260,6 +290,7 @@ The following indexes are planned to support frequently executed queries.
 | transactions | status, created_at | Filter transactions by status and date |
 | transaction_audit | transaction_record_id, created_at | Retrieve transaction audit history |
 | security_events | user_id, created_at | Retrieve security events for a user |
+| idempotency_records | idempotency_key | Retrieve existing transaction results and detect duplicate requests |
 
 ---
 
@@ -312,6 +343,29 @@ All these database operations participate in the same transaction boundary.
 
 If an unexpected persistence failure occurs, the entire database transaction must roll back, including account balance changes, transaction records, failure records, and audit records.
 
+### Idempotency Processing Flow
+
+1. Receive the transaction request with its idempotency key.
+2. Normalize the request payload and calculate its SHA-256 hash.
+3. Check whether an idempotency record already exists for the key.
+4. If the key exists and the request hash matches, return the original transaction result.
+5. If the key exists but the request hash differs, reject the request.
+6. If the key does not exist, proceed with transaction processing.
+7. Persist the transaction and its idempotency record atomically.
+8. Update account balances when applicable.
+9. Persist applicable audit and failure records.
+10. Commit the database transaction.
+
+### Concurrent Idempotency Requests
+
+- The primary key on `idempotency_records.idempotency_key` prevents duplicate key records.
+- Concurrent requests using the same key must not independently execute the financial operation.
+- A competing duplicate-key insertion must cause its transaction to roll back.
+- After rollback, retrieve the committed idempotency record.
+- Matching request hashes return the original transaction result.
+- Different request hashes must be rejected.
+- Unexpected failures must roll back the transaction, idempotency record, balance changes, and associated audit or failure records.
+
 ## 8. Concurrency Control
 
 The project uses database-level concurrency control to prevent simultaneous operations from corrupting account balances.
@@ -322,5 +376,9 @@ The project uses database-level concurrency control to prevent simultaneous oper
 - Account balance consistency is maintained through atomic transaction processing.
 - Rejected transfers do not modify account balances.
 - Unexpected processing failures trigger transaction rollback.
--Optimistic locking is retained as the account concurrency-control strategy.
+  -Optimistic locking is retained as the account concurrency-control strategy.
+- Idempotency keys prevent duplicate execution of the same logical transaction request.
+- Database uniqueness constraints protect against concurrent duplicate idempotency keys.
+- Optimistic locking protects account balances from conflicting concurrent updates.
+- Idempotency and optimistic locking address different concurrency problems and are used together.
 ---
