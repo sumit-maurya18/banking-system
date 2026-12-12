@@ -16,6 +16,7 @@ import com.banking.bankingSystem.repository.CustomerRepository;
 import com.banking.bankingSystem.repository.TransactionAuditRepository;
 import com.banking.bankingSystem.repository.TransactionRepository;
 import com.banking.bankingSystem.repository.UserRepository;
+import com.banking.bankingSystem.repository.IdempotencyRecordRepository;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.OptimisticLockException;
@@ -59,6 +60,9 @@ class TransactionProcessingConcurrencyIntegrationTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private IdempotencyRecordRepository idempotencyRecordRepository;
 
     @Test
     void concurrentWithdrawals_shouldNeverAllowNegativeBalance()
@@ -104,12 +108,14 @@ class TransactionProcessingConcurrencyIntegrationTest {
 
         CompletableFuture<Transaction> firstWithdrawal =
                 transactionProcessingService.withdrawAsync(
+                        "concurrency-withdrawal-7000" + uniqueId,
                         accountId,
                         new BigDecimal("7000.00")
                 );
 
         CompletableFuture<Transaction> secondWithdrawal =
                 transactionProcessingService.withdrawAsync(
+                        "concurrency-withdrawal-5000" + uniqueId,
                         accountId,
                         new BigDecimal("5000.00")
                 );
@@ -198,6 +204,108 @@ class TransactionProcessingConcurrencyIntegrationTest {
         assertThat(transactionAuditRepository
                 .findByTransaction_Id(successfulTransaction.getId()))
                 .isNotEmpty();
+    }
+
+    @Test
+    void concurrentRequestsWithSameIdempotencyKey_shouldProcessOnlyOnce()
+            throws Exception {
+
+        // ARRANGE: Create unique test data.
+
+        String uniqueId = UUID.randomUUID()
+                .toString()
+                .replace("-", "");
+
+        User user = new User();
+        user.setEmail(uniqueId + "@idempotency.test");
+        user.setPasswordHash("test-password-hash");
+        user.setRole(UserRole.CUSTOMER);
+        user.setStatus(UserStatus.ACTIVE);
+
+        user = userRepository.saveAndFlush(user);
+
+        Customer customer = new Customer();
+        customer.setUser(user);
+        customer.setFullName("Idempotency Concurrency Customer");
+        customer.setPhoneNumber("8" + uniqueId.substring(0, 9));
+
+        customer = customerRepository.saveAndFlush(customer);
+
+        Account account = new Account();
+        account.setAccountNumber("IDM" + uniqueId.substring(0, 17));
+        account.setCustomer(customer);
+        account.setAccountType(AccountType.SAVINGS);
+        account.setBalance(new BigDecimal("1000.00"));
+        account.setStatus(AccountStatus.ACTIVE);
+
+        account = accountRepository.saveAndFlush(account);
+
+        Long accountId = account.getAccountId();
+
+        String idempotencyKey = "concurrent-deposit-" + uniqueId;
+        BigDecimal amount = new BigDecimal("100.00");
+
+        long transactionsBefore = transactionRepository.count();
+        long idempotencyRecordsBefore = idempotencyRecordRepository.count();
+
+        // ACT: Submit two requests with the same key and payload.
+
+        CompletableFuture<Transaction> firstRequest =
+                transactionProcessingService.depositAsync(
+                        idempotencyKey,
+                        accountId,
+                        amount
+                );
+
+        CompletableFuture<Transaction> secondRequest =
+                transactionProcessingService.depositAsync(
+                        idempotencyKey,
+                        accountId,
+                        amount
+                );
+
+        CompletableFuture.allOf(firstRequest, secondRequest)
+                .get(30, TimeUnit.SECONDS);
+
+        Transaction firstResult = getSuccessfulResult(firstRequest);
+        Transaction secondResult = getSuccessfulResult(secondRequest);
+
+        // ASSERT: Both requests must return the same transaction.
+
+        assertThat(firstResult).isNotNull();
+        assertThat(secondResult).isNotNull();
+
+        assertThat(firstResult.getId())
+                .isEqualTo(secondResult.getId());
+
+        assertThat(firstResult.getStatus())
+                .isEqualTo(TransactionStatus.SUCCESS);
+
+        // ASSERT: Verify committed database state.
+
+        entityManager.clear();
+
+        Account updatedAccount = accountRepository.findById(accountId)
+                .orElseThrow();
+
+        assertThat(updatedAccount.getBalance())
+                .isEqualByComparingTo("1100.00");
+
+        // Exactly one transaction must be created.
+
+        assertThat(transactionRepository.count())
+                .isEqualTo(transactionsBefore + 1);
+
+        // Exactly one idempotency record must be created.
+
+        assertThat(idempotencyRecordRepository.count())
+                .isEqualTo(idempotencyRecordsBefore + 1);
+
+        // Exactly one audit record must exist for the transaction.
+
+        assertThat(transactionAuditRepository
+                .findByTransaction_Id(firstResult.getId()))
+                .hasSize(1);
     }
 
     // --------------------------------------------------

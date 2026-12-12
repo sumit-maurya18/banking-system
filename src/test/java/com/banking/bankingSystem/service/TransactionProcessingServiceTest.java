@@ -1,6 +1,8 @@
 package com.banking.bankingSystem.service;
 
 import com.banking.bankingSystem.entity.Transaction;
+import com.banking.bankingSystem.service.idempotency.IdempotencyCoordinator;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,14 +21,14 @@ import static org.mockito.Mockito.*;
 
 class TransactionProcessingServiceTest {
 
-    private TransactionService transactionService;
+    private IdempotencyCoordinator idempotencyCoordinator;
     private ThreadPoolExecutor executor;
     private TransactionProcessingService processingService;
 
     @BeforeEach
     void setUp() {
 
-        transactionService = mock(TransactionService.class);
+        idempotencyCoordinator = mock(IdempotencyCoordinator.class);
 
         executor = new ThreadPoolExecutor(
                 1,
@@ -38,7 +40,7 @@ class TransactionProcessingServiceTest {
 
         processingService = new TransactionProcessingService(
                 executor,
-                transactionService
+                idempotencyCoordinator
         );
     }
 
@@ -51,18 +53,22 @@ class TransactionProcessingServiceTest {
     }
 
     @Test
-    void depositAsync_shouldDelegateToTransactionService()
+    void depositAsync_shouldDelegateToIdempotencyCoordinator()
             throws Exception {
+
+        String key = "deposit-request-123";
 
         Transaction expectedTransaction = new Transaction();
 
-        when(transactionService.deposit(
+        when(idempotencyCoordinator.deposit(
+                key,
                 1L,
                 new BigDecimal("500.00")
         )).thenReturn(expectedTransaction);
 
         CompletableFuture<Transaction> future =
                 processingService.depositAsync(
+                        key,
                         1L,
                         new BigDecimal("500.00")
                 );
@@ -72,25 +78,30 @@ class TransactionProcessingServiceTest {
 
         assertThat(actualTransaction).isSameAs(expectedTransaction);
 
-        verify(transactionService).deposit(
+        verify(idempotencyCoordinator).deposit(
+                key,
                 1L,
                 new BigDecimal("500.00")
         );
     }
 
     @Test
-    void withdrawAsync_shouldDelegateToTransactionService()
+    void withdrawAsync_shouldDelegateToIdempotencyCoordinator()
             throws Exception {
+
+        String key = "withdraw-request-123";
 
         Transaction expectedTransaction = new Transaction();
 
-        when(transactionService.withdraw(
+        when(idempotencyCoordinator.withdraw(
+                key,
                 1L,
                 new BigDecimal("200.00")
         )).thenReturn(expectedTransaction);
 
         CompletableFuture<Transaction> future =
                 processingService.withdrawAsync(
+                        key,
                         1L,
                         new BigDecimal("200.00")
                 );
@@ -100,19 +111,23 @@ class TransactionProcessingServiceTest {
 
         assertThat(actualTransaction).isSameAs(expectedTransaction);
 
-        verify(transactionService).withdraw(
+        verify(idempotencyCoordinator).withdraw(
+                key,
                 1L,
                 new BigDecimal("200.00")
         );
     }
 
     @Test
-    void transferAsync_shouldDelegateToTransactionService()
+    void transferAsync_shouldDelegateToIdempotencyCoordinator()
             throws Exception {
+
+        String key = "transfer-request-123";
 
         Transaction expectedTransaction = new Transaction();
 
-        when(transactionService.transfer(
+        when(idempotencyCoordinator.transfer(
+                key,
                 1L,
                 2L,
                 new BigDecimal("300.00")
@@ -120,6 +135,7 @@ class TransactionProcessingServiceTest {
 
         CompletableFuture<Transaction> future =
                 processingService.transferAsync(
+                        key,
                         1L,
                         2L,
                         new BigDecimal("300.00")
@@ -130,7 +146,8 @@ class TransactionProcessingServiceTest {
 
         assertThat(actualTransaction).isSameAs(expectedTransaction);
 
-        verify(transactionService).transfer(
+        verify(idempotencyCoordinator).transfer(
+                key,
                 1L,
                 2L,
                 new BigDecimal("300.00")
@@ -138,19 +155,23 @@ class TransactionProcessingServiceTest {
     }
 
     @Test
-    void depositAsync_shouldCompleteExceptionallyWhenServiceFails()
+    void depositAsync_shouldCompleteExceptionallyWhenCoordinatorFails()
             throws Exception {
+
+        String key = "deposit-request-456";
 
         IllegalStateException expectedException =
                 new IllegalStateException("Transaction processing failed.");
 
-        when(transactionService.deposit(
+        when(idempotencyCoordinator.deposit(
+                key,
                 1L,
                 new BigDecimal("500.00")
         )).thenThrow(expectedException);
 
         CompletableFuture<Transaction> future =
                 processingService.depositAsync(
+                        key,
                         1L,
                         new BigDecimal("500.00")
                 );
@@ -161,12 +182,12 @@ class TransactionProcessingServiceTest {
                 .isInstanceOf(ExecutionException.class)
                 .hasCause(expectedException);
 
-        verify(transactionService).deposit(
+        verify(idempotencyCoordinator).deposit(
+                key,
                 1L,
                 new BigDecimal("500.00")
         );
     }
-
 
     @Test
     void depositAsync_shouldReturnFailedFutureWhenExecutorRejectsTask() {
@@ -175,6 +196,7 @@ class TransactionProcessingServiceTest {
 
         CompletableFuture<Transaction> future =
                 processingService.depositAsync(
+                        "deposit-request-789",
                         1L,
                         new BigDecimal("500.00")
                 );
@@ -182,9 +204,11 @@ class TransactionProcessingServiceTest {
         assertThat(future.isCompletedExceptionally()).isTrue();
 
         assertThatThrownBy(future::join)
-                .isInstanceOf(java.util.concurrent.CompletionException.class)
+                .isInstanceOf(
+                        java.util.concurrent.CompletionException.class
+                )
                 .hasCauseInstanceOf(RejectedExecutionException.class);
 
-        verifyNoInteractions(transactionService);
+        verifyNoInteractions(idempotencyCoordinator);
     }
 }

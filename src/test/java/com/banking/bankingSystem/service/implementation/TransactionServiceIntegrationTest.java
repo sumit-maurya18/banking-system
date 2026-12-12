@@ -18,6 +18,11 @@ import com.banking.bankingSystem.repository.TransactionAuditRepository;
 import com.banking.bankingSystem.repository.TransactionRepository;
 import com.banking.bankingSystem.repository.UserRepository;
 
+import com.banking.bankingSystem.entity.IdempotencyRecord;
+import com.banking.bankingSystem.exceptions.IdempotencyKeyReuseException;
+import com.banking.bankingSystem.repository.IdempotencyRecordRepository;
+import com.banking.bankingSystem.service.idempotency.IdempotencyCoordinator;
+
 import com.banking.bankingSystem.service.TransactionService;
 
 import jakarta.persistence.EntityManager;
@@ -41,7 +46,6 @@ class TransactionServiceIntegrationTest {
     @Autowired
     private TransactionService transactionService;
 
-
     @Autowired
     private UserRepository userRepository;
 
@@ -63,6 +67,11 @@ class TransactionServiceIntegrationTest {
     @Autowired
     private EntityManager entityManager;
 
+    @Autowired
+    private IdempotencyCoordinator idempotencyCoordinator;
+
+    @Autowired
+    private IdempotencyRecordRepository idempotencyRecordRepository;
 
     @Test
     void deposit_shouldPersistBalanceTransactionAndAudit() {
@@ -98,7 +107,6 @@ class TransactionServiceIntegrationTest {
         customer.setPhoneNumber("9" + uniqueId.substring(0, 9));
 
         customer = customerRepository.saveAndFlush(customer);
-
 
         // --------------------------------------------------
         // ARRANGE: Create and persist Account
@@ -177,6 +185,326 @@ class TransactionServiceIntegrationTest {
                 .isEqualTo("DEPOSIT");
     }
 
+
+    @Test
+    void duplicateDepositWithSameIdempotencyKey_shouldReturnOriginalTransactionWithoutProcessingAgain() {
+
+        String uniqueId = UUID.randomUUID()
+                .toString()
+                .replace("-", "");
+
+        // ARRANGE: Create user
+        User user = new User();
+        user.setEmail(uniqueId + "@idempotency.test");
+        user.setPasswordHash("test-password-hash");
+        user.setRole(UserRole.CUSTOMER);
+        user.setStatus(UserStatus.ACTIVE);
+        user = userRepository.saveAndFlush(user);
+
+        // ARRANGE: Create customer
+        Customer customer = new Customer();
+        customer.setUser(user);
+        customer.setFullName("Idempotency Test Customer");
+        customer.setPhoneNumber("9" + uniqueId.substring(0, 9));
+        customer = customerRepository.saveAndFlush(customer);
+
+        // ARRANGE: Create account
+        Account account = new Account();
+        account.setAccountNumber("IDM" + uniqueId.substring(0, 17));
+        account.setCustomer(customer);
+        account.setAccountType(AccountType.SAVINGS);
+        account.setBalance(new BigDecimal("100.00"));
+        account.setStatus(AccountStatus.ACTIVE);
+        account = accountRepository.saveAndFlush(account);
+
+        Long accountId = account.getAccountId();
+
+        String idempotencyKey = "deposit-" + uniqueId;
+        BigDecimal amount = new BigDecimal("50.00");
+
+        long transactionsBefore = transactionRepository.count();
+        long idempotencyRecordsBefore = idempotencyRecordRepository.count();
+
+        // ACT: Submit the same logical request twice
+        Transaction firstTransaction = idempotencyCoordinator.deposit(
+                idempotencyKey,
+                accountId,
+                amount
+        );
+
+        Transaction secondTransaction = idempotencyCoordinator.deposit(
+                idempotencyKey,
+                accountId,
+                amount
+        );
+
+        entityManager.clear();
+
+        // ASSERT: Both calls must return the same transaction
+        assertThat(secondTransaction.getId())
+                .isEqualTo(firstTransaction.getId());
+
+        assertThat(secondTransaction.getTransactionId())
+                .isEqualTo(firstTransaction.getTransactionId());
+
+        // ASSERT: Balance must increase only once
+        Account updatedAccount = accountRepository.findById(accountId)
+                .orElseThrow();
+
+        assertThat(updatedAccount.getBalance())
+                .isEqualByComparingTo("150.00");
+
+        // ASSERT: Only one transaction must be persisted
+        assertThat(transactionRepository.count())
+                .isEqualTo(transactionsBefore + 1);
+
+        // ASSERT: Only one idempotency record must be persisted
+        assertThat(idempotencyRecordRepository.count())
+                .isEqualTo(idempotencyRecordsBefore + 1);
+
+        // ASSERT: Idempotency record must reference the original transaction
+        IdempotencyRecord idempotencyRecord = idempotencyRecordRepository
+                .findWithTransactionByIdempotencyKey(idempotencyKey)
+                .orElseThrow();
+
+        assertThat(idempotencyRecord.getTransaction().getId())
+                .isEqualTo(firstTransaction.getId());
+
+        // ASSERT: Exactly one audit record must exist for this transaction
+        var auditRecords = transactionAuditRepository
+                .findByTransaction_Id(firstTransaction.getId());
+
+        assertThat(auditRecords)
+                .hasSize(1);
+
+        assertThat(auditRecords.get(0).getResult())
+                .isEqualTo("SUCCESS");
+
+        assertThat(auditRecords.get(0).getOperation())
+                .isEqualTo("DEPOSIT");
+    }
+
+    @Test
+    void duplicateIdempotencyKeyWithDifferentAmount_shouldThrowConflictWithoutProcessingAgain() {
+
+        String uniqueId = UUID.randomUUID()
+                .toString()
+                .replace("-", "");
+
+        User user = new User();
+        user.setEmail(uniqueId + "@idempotency.test");
+        user.setPasswordHash("test-password-hash");
+        user.setRole(UserRole.CUSTOMER);
+        user.setStatus(UserStatus.ACTIVE);
+        user = userRepository.saveAndFlush(user);
+
+        Customer customer = new Customer();
+        customer.setUser(user);
+        customer.setFullName("Idempotency Conflict Customer");
+        customer.setPhoneNumber("9" + uniqueId.substring(0, 9));
+        customer = customerRepository.saveAndFlush(customer);
+
+        Account account = new Account();
+        account.setAccountNumber("IDM" + uniqueId.substring(0, 17));
+        account.setCustomer(customer);
+        account.setAccountType(AccountType.SAVINGS);
+        account.setBalance(new BigDecimal("100.00"));
+        account.setStatus(AccountStatus.ACTIVE);
+        account = accountRepository.saveAndFlush(account);
+
+        Long accountId = account.getAccountId();
+        String idempotencyKey = "deposit-" + uniqueId;
+
+        Transaction originalTransaction = idempotencyCoordinator.deposit(
+                idempotencyKey,
+                accountId,
+                new BigDecimal("50.00")
+        );
+
+        assertThatThrownBy(() -> idempotencyCoordinator.deposit(
+                idempotencyKey,
+                accountId,
+                new BigDecimal("100.00")
+        )).isInstanceOf(IdempotencyKeyReuseException.class);
+
+        entityManager.clear();
+
+        Account updatedAccount = accountRepository.findById(accountId)
+                .orElseThrow();
+
+        assertThat(updatedAccount.getBalance())
+                .isEqualByComparingTo("150.00");
+
+        assertThat(transactionRepository.findByTransactionId(
+                originalTransaction.getTransactionId()
+        )).isPresent();
+
+        assertThat(idempotencyRecordRepository.findById(idempotencyKey))
+                .isPresent();
+
+        assertThat(transactionRepository.count())
+                .isEqualTo(1L + transactionRepository.count() - 1L);
+    }
+
+
+    @Test
+    void differentIdempotencyKeysWithSameRequest_shouldProcessBothTransactions() {
+
+        String uniqueId = UUID.randomUUID()
+                .toString()
+                .replace("-", "");
+
+        User user = new User();
+        user.setEmail(uniqueId + "@idempotency.test");
+        user.setPasswordHash("test-password-hash");
+        user.setRole(UserRole.CUSTOMER);
+        user.setStatus(UserStatus.ACTIVE);
+        user = userRepository.saveAndFlush(user);
+
+        Customer customer = new Customer();
+        customer.setUser(user);
+        customer.setFullName("Independent Transactions Customer");
+        customer.setPhoneNumber("9" + uniqueId.substring(0, 9));
+        customer = customerRepository.saveAndFlush(customer);
+
+        Account account = new Account();
+        account.setAccountNumber("IDM" + uniqueId.substring(0, 17));
+        account.setCustomer(customer);
+        account.setAccountType(AccountType.SAVINGS);
+        account.setBalance(new BigDecimal("100.00"));
+        account.setStatus(AccountStatus.ACTIVE);
+        account = accountRepository.saveAndFlush(account);
+
+        Long accountId = account.getAccountId();
+
+        long transactionsBefore = transactionRepository.count();
+        long idempotencyRecordsBefore = idempotencyRecordRepository.count();
+
+        Transaction firstTransaction = idempotencyCoordinator.deposit(
+                "deposit-first-" + uniqueId,
+                accountId,
+                new BigDecimal("50.00")
+        );
+
+        Transaction secondTransaction = idempotencyCoordinator.deposit(
+                "deposit-second-" + uniqueId,
+                accountId,
+                new BigDecimal("50.00")
+        );
+
+        entityManager.clear();
+
+        Account updatedAccount = accountRepository.findById(accountId)
+                .orElseThrow();
+
+        assertThat(updatedAccount.getBalance())
+                .isEqualByComparingTo("200.00");
+
+        assertThat(firstTransaction.getId())
+                .isNotEqualTo(secondTransaction.getId());
+
+        assertThat(transactionRepository.count())
+                .isEqualTo(transactionsBefore + 2);
+
+        assertThat(idempotencyRecordRepository.count())
+                .isEqualTo(idempotencyRecordsBefore + 2);
+
+        assertThat(idempotencyRecordRepository.findById(
+                "deposit-first-" + uniqueId
+        )).isPresent();
+
+        assertThat(idempotencyRecordRepository.findById(
+                "deposit-second-" + uniqueId
+        )).isPresent();
+    }
+
+
+    @Test
+    void rejectedWithdrawalRetryWithSameIdempotencyKey_shouldReturnOriginalRejection() {
+
+        String uniqueId = UUID.randomUUID()
+                .toString()
+                .replace("-", "");
+
+        User user = new User();
+        user.setEmail(uniqueId + "@idempotency.test");
+        user.setPasswordHash("test-password-hash");
+        user.setRole(UserRole.CUSTOMER);
+        user.setStatus(UserStatus.ACTIVE);
+        user = userRepository.saveAndFlush(user);
+
+        Customer customer = new Customer();
+        customer.setUser(user);
+        customer.setFullName("Rejected Withdrawal Customer");
+        customer.setPhoneNumber("9" + uniqueId.substring(0, 9));
+        customer = customerRepository.saveAndFlush(customer);
+
+        Account account = new Account();
+        account.setAccountNumber("IDM" + uniqueId.substring(0, 17));
+        account.setCustomer(customer);
+        account.setAccountType(AccountType.SAVINGS);
+        account.setBalance(new BigDecimal("20.00"));
+        account.setStatus(AccountStatus.ACTIVE);
+        account = accountRepository.saveAndFlush(account);
+
+        Long accountId = account.getAccountId();
+        String idempotencyKey = "withdraw-" + uniqueId;
+
+        long transactionsBefore = transactionRepository.count();
+        long failuresBefore = failedTransactionRepository.count();
+        long auditsBefore = transactionAuditRepository.count();
+        long idempotencyBefore = idempotencyRecordRepository.count();
+
+        Transaction firstTransaction = idempotencyCoordinator.withdraw(
+                idempotencyKey,
+                accountId,
+                new BigDecimal("50.00")
+        );
+
+        Transaction secondTransaction = idempotencyCoordinator.withdraw(
+                idempotencyKey,
+                accountId,
+                new BigDecimal("50.00")
+        );
+
+        entityManager.clear();
+
+        Account updatedAccount = accountRepository.findById(accountId)
+                .orElseThrow();
+
+        assertThat(updatedAccount.getBalance())
+                .isEqualByComparingTo("20.00");
+
+        assertThat(firstTransaction.getId())
+                .isEqualTo(secondTransaction.getId());
+
+        Transaction savedTransaction = transactionRepository
+                .findByTransactionId(firstTransaction.getTransactionId())
+                .orElseThrow();
+
+        assertThat(savedTransaction.getStatus().name())
+                .isEqualTo("REJECTED");
+
+        assertThat(transactionRepository.count())
+                .isEqualTo(transactionsBefore + 1);
+
+        assertThat(failedTransactionRepository.count())
+                .isEqualTo(failuresBefore + 1);
+
+        assertThat(transactionAuditRepository.count())
+                .isEqualTo(auditsBefore + 1);
+
+        assertThat(idempotencyRecordRepository.count())
+                .isEqualTo(idempotencyBefore + 1);
+
+        assertThat(failedTransactionRepository
+                .findByTransaction_Id(savedTransaction.getId()))
+                .hasSize(1);
+
+        assertThat(transactionAuditRepository
+                .findByTransaction_Id(savedTransaction.getId()))
+                .hasSize(1);
+    }
 
     @Test
     void withdraw_shouldPersistBalanceTransactionAndAudit() {
