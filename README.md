@@ -259,7 +259,7 @@ Hibernate schema generation is disabled. Database schema management is handled t
 
 ## 8. Database Architecture
 
-The database contains seven tables:
+The database contains eight tables:
 
 | Table | Responsibility |
 |---|---|
@@ -270,6 +270,7 @@ The database contains seven tables:
 | transaction_audit | Transaction processing history |
 | failed_transactions | Structured failure information |
 | security_events | Basic security-related events |
+| idempotency_records | Idempotency keys, request hashes, and references to original transactions |
 
 ### Entity Relationships
 
@@ -302,9 +303,13 @@ Floating-point types such as REAL and DOUBLE PRECISION must not be used for fina
 
 ### Transaction Identification
 
+The system uses three distinct identifiers:
+
 - `transactions.id` is the internal database primary key.
-- `transactions.transaction_id` is the externally supplied unique transaction identifier.
-- The unique constraint on `transaction_id` supports idempotent transaction processing.
+- `transactions.transaction_id` is the server-generated unique transaction identifier.
+- `idempotency_records.idempotency_key` is the client-supplied key identifying a logical transaction request.
+
+The transaction identifier and idempotency key serve different purposes. The idempotency key is used to recognize retries and prevent duplicate financial processing.
 
 ### Transaction Auditing
 
@@ -678,6 +683,35 @@ The performance evaluation will use at least 50,000 transactions and measure:
     - Used the configured executor for concurrent transaction processing.
 ---
 
+#### Day 8: Idempotency and Duplicate Transaction Prevention
+
+**Database Design**
+- Introduced the `idempotency_records` table.
+- Added `IdempotencyRecord.java` and `IdempotencyRecordRepository.java`.
+- Stored the client-supplied idempotency key, SHA-256 request hash, and associated transaction ID.
+- Enforced idempotency key uniqueness through the database primary key.
+- Updated `docs/database-design.md` and `docs/erd.md`.
+
+**Idempotency Processing**
+- Created `IdempotencyCoordinator.java` to coordinate idempotent requests.
+- Created `IdempotencyKeyValidator.java` to validate incoming keys.
+- Created `RequestHashService.java` to generate deterministic request hashes.
+- Created `IdempotentTransactionProcessor.java` to process transactions within a transactional boundary.
+- Integrated idempotency coordination with asynchronous transaction processing.
+
+**Duplicate Request Handling**
+- Returned the original transaction result when the same key and payload were submitted again.
+- Rejected reuse of an existing key with a different request payload.
+- Used database uniqueness constraints to handle concurrent requests with the same key.
+- Ensured transaction processing and idempotency record persistence occur atomically.
+- Preserved idempotency for rejected business transactions.
+
+**Exception Handling and Validation**
+- Created `IdempotencyKeyReuseException.java`.
+- Created `InvalidIdempotencyKeyException.java`.
+- Updated `GlobalExceptionHandler.java` to handle idempotency-related exceptions.
+- Added validation for null, blank, oversized, and whitespace-padded idempotency keys.
+
 ### Development Progress
 
 | Day | Focus | Status |
@@ -688,8 +722,9 @@ The performance evaluation will use at least 50,000 transactions and measure:
 | Day 4 | Service Layer and Transaction Processing | Completed |
 | Day 5 | Exception Handling and Validation Improvements | Completed |
 | Day 6 | Account-to-Account Fund Transfer and Transaction Safety | Completed |
-| Day 7 | Authentication and Authorization | Completed |
+| Day 7 | Concurrent Transaction Processing | Completed |
+| Day 8 | Idempotency and Duplicate Transaction Prevention | Completed |
 
 ### Next Phase
 
-**Day 8 — Idempotency and Duplicate Transaction Prevention**
+**Day 9 — [Next Planned Development Task]**
