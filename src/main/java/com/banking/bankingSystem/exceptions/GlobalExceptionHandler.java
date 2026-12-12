@@ -15,6 +15,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import com.banking.bankingSystem.exceptions.InvalidIdempotencyKeyException;
+import com.banking.bankingSystem.exceptions.IdempotencyKeyReuseException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -178,6 +180,23 @@ public class GlobalExceptionHandler {
     }
 
     // --------------------------------------------------
+    // IDEMPOTENCY KEY REUSE CONFLICT
+    // --------------------------------------------------
+
+    @ExceptionHandler(IdempotencyKeyReuseException.class)
+    public ResponseEntity<Map<String, Object>> handleIdempotencyKeyReuse(
+            IdempotencyKeyReuseException ex,
+            HttpServletRequest request
+    ) {
+
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                ex.getMessage(),
+                request
+        );
+    }
+
+    // --------------------------------------------------
     // UNEXPECTED INTERNAL EXCEPTION
     // --------------------------------------------------
 
@@ -196,6 +215,19 @@ public class GlobalExceptionHandler {
         return buildResponse(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "An unexpected internal error occurred.",
+                request
+        );
+    }
+
+    @ExceptionHandler(InvalidIdempotencyKeyException.class)
+    public ResponseEntity<Map<String, Object>> handleInvalidIdempotencyKey(
+            InvalidIdempotencyKeyException ex,
+            HttpServletRequest request
+    ) {
+
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                ex.getMessage(),
                 request
         );
     }

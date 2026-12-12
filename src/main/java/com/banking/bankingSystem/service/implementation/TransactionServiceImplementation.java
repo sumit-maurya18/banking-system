@@ -146,44 +146,22 @@ public class TransactionServiceImplementation implements TransactionService {
         // Step 4: Validate account status directly
 
         if (account.getStatus() != AccountStatus.ACTIVE) {
-
-            transaction.setStatus(TransactionStatus.REJECTED);
-            transaction.setCompletedAt(Instant.now());
-
-            Transaction savedTransaction =
-                    transactionRepository.save(transaction);
-
-            recordAudit(
-                    savedTransaction,
-                    "TRANSACTION_REJECTED",
-                    "WITHDRAWAL",
-                    "REJECTED",
+            return rejectWithdrawal(
+                    transaction,
                     startTime,
+                    "ACCOUNT_STATUS",
                     "Account is not active."
             );
-
-            return savedTransaction;
         }
 
         // Step 5: Check sufficient balance
         if (account.getBalance().compareTo(amount) < 0) {
-
-            transaction.setStatus(TransactionStatus.REJECTED);
-            transaction.setCompletedAt(Instant.now());
-
-            Transaction savedTransaction =
-                    transactionRepository.save(transaction);
-
-            recordAudit(
-                    savedTransaction,
-                    "TRANSACTION_REJECTED",
-                    "WITHDRAWAL",
-                    "REJECTED",
+            return rejectWithdrawal(
+                    transaction,
                     startTime,
+                    "INSUFFICIENT_BALANCE",
                     "Insufficient account balance"
             );
-
-            return savedTransaction;
         }
 
         // Step 6: Update account balance
@@ -318,6 +296,45 @@ public class TransactionServiceImplementation implements TransactionService {
                 "SUCCESS",
                 startTime,
                 "Account-to-account transfer completed successfully."
+        );
+
+        return savedTransaction;
+    }
+
+
+    private Transaction rejectWithdrawal(
+            Transaction transaction,
+            long startTime,
+            String errorCategory,
+            String reason
+    ) {
+        // Step 1: Mark transaction rejected
+        transaction.setStatus(TransactionStatus.REJECTED);
+        transaction.setCompletedAt(Instant.now());
+
+        // Step 2: Persist main transaction
+        Transaction savedTransaction =
+                transactionRepository.save(transaction);
+
+        // Step 3: Create failure record
+        FailedTransaction failedTransaction = new FailedTransaction();
+
+        failedTransaction.setTransaction(savedTransaction);
+        failedTransaction.setErrorCategory(errorCategory);
+        failedTransaction.setFailureReason(reason);
+        failedTransaction.setFailureStage("WITHDRAWAL_VALIDATION");
+
+        // Step 4: Persist failure record
+        failedTransactionRepository.save(failedTransaction);
+
+        // Step 5: Record audit event
+        recordAudit(
+                savedTransaction,
+                "TRANSACTION_REJECTED",
+                "WITHDRAWAL",
+                "REJECTED",
+                startTime,
+                reason
         );
 
         return savedTransaction;

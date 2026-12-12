@@ -1,6 +1,8 @@
 package com.banking.bankingSystem.service;
 
 import com.banking.bankingSystem.entity.Transaction;
+import com.banking.bankingSystem.service.idempotency.IdempotencyCoordinator;
+
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
@@ -13,42 +15,69 @@ import java.util.concurrent.ThreadPoolExecutor;
 public class TransactionProcessingService {
 
     private final ThreadPoolExecutor transactionExecutor;
-    private final TransactionService transactionService;
+    private final IdempotencyCoordinator idempotencyCoordinator;
 
     public TransactionProcessingService(
             @Qualifier("transactionExecutor")
             ThreadPoolExecutor transactionExecutor,
-            TransactionService transactionService) {
-
+            IdempotencyCoordinator idempotencyCoordinator
+    ) {
         this.transactionExecutor = transactionExecutor;
-        this.transactionService = transactionService;
+        this.idempotencyCoordinator = idempotencyCoordinator;
     }
+
+    // --------------------------------------------------
+    // ASYNCHRONOUS DEPOSIT
+    // --------------------------------------------------
 
     public CompletableFuture<Transaction> depositAsync(
+            String idempotencyKey,
             Long accountId,
-            BigDecimal amount) {
+            BigDecimal amount
+    ) {
 
         return submitTransaction(
-                () -> transactionService.deposit(accountId, amount)
+                () -> idempotencyCoordinator.deposit(
+                        idempotencyKey,
+                        accountId,
+                        amount
+                )
         );
     }
+
+    // --------------------------------------------------
+    // ASYNCHRONOUS WITHDRAWAL
+    // --------------------------------------------------
 
     public CompletableFuture<Transaction> withdrawAsync(
+            String idempotencyKey,
             Long accountId,
-            BigDecimal amount) {
+            BigDecimal amount
+    ) {
 
         return submitTransaction(
-                () -> transactionService.withdraw(accountId, amount)
+                () -> idempotencyCoordinator.withdraw(
+                        idempotencyKey,
+                        accountId,
+                        amount
+                )
         );
     }
 
+    // --------------------------------------------------
+    // ASYNCHRONOUS ACCOUNT-TO-ACCOUNT TRANSFER
+    // --------------------------------------------------
+
     public CompletableFuture<Transaction> transferAsync(
+            String idempotencyKey,
             Long sourceAccountId,
             Long destinationAccountId,
-            BigDecimal amount) {
+            BigDecimal amount
+    ) {
 
         return submitTransaction(
-                () -> transactionService.transfer(
+                () -> idempotencyCoordinator.transfer(
+                        idempotencyKey,
                         sourceAccountId,
                         destinationAccountId,
                         amount
@@ -56,10 +85,16 @@ public class TransactionProcessingService {
         );
     }
 
+    // --------------------------------------------------
+    // TRANSACTION SUBMISSION
+    // --------------------------------------------------
+
     private CompletableFuture<Transaction> submitTransaction(
-            TransactionTask task) {
+            TransactionTask task
+    ) {
 
         try {
+
             return CompletableFuture.supplyAsync(
                     task::execute,
                     transactionExecutor

@@ -203,6 +203,27 @@ CREATE TABLE transactions (
                                       )
 );
 
+-- IDEMPOTENCY_RECORDS
+-- Stores idempotency records to prevent duplicate transaction processing.
+-- idempotency_key uniquely identifies an external transaction request.
+-- request_hash verifies that repeated requests with the same key have identical payloads.
+-- transaction_id references the original transaction associated with the idempotency key.
+
+CREATE TABLE idempotency_records (
+                                     idempotency_key VARCHAR(100) PRIMARY KEY,
+
+                                     request_hash VARCHAR(64) NOT NULL,
+
+                                     transaction_id BIGINT NOT NULL UNIQUE,
+
+                                     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+                                     CONSTRAINT fk_idempotency_transaction
+                                         FOREIGN KEY (transaction_id)
+                                             REFERENCES transactions(id)
+                                             ON DELETE RESTRICT
+);
+
 
 -- TRANSACTION_AUDIT
 -- Stores the lifecycle and execution history of transactions.
