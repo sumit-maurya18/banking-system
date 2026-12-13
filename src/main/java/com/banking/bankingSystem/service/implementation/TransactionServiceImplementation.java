@@ -15,6 +15,7 @@ import com.banking.bankingSystem.service.TransactionAuditService;
 
 import com.banking.bankingSystem.entity.FailedTransaction;
 import com.banking.bankingSystem.repository.FailedTransactionRepository;
+import com.banking.bankingSystem.repository.AccountRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,17 +35,20 @@ public class TransactionServiceImplementation implements TransactionService {
     private final TransactionRepository transactionRepository;
     private final TransactionAuditService transactionAuditService;
     private final FailedTransactionRepository failedTransactionRepository;
+    private final AccountRepository accountRepository;
 
     public TransactionServiceImplementation(
             AccountService accountService,
             TransactionRepository transactionRepository,
             TransactionAuditService transactionAuditService,
-            FailedTransactionRepository failedTransactionRepository
+            FailedTransactionRepository failedTransactionRepository,
+            AccountRepository accountRepository
     ) {
         this.accountService = accountService;
         this.transactionRepository = transactionRepository;
         this.transactionAuditService = transactionAuditService;
         this.failedTransactionRepository = failedTransactionRepository;
+        this.accountRepository = accountRepository;
     }
 
     // --------------------------------------------------
@@ -276,9 +280,25 @@ public class TransactionServiceImplementation implements TransactionService {
             );
         }
 
-        // Step 9: Update both account balances
-        sourceAccount.setBalance(updatedSourceBalance);
-        destinationAccount.setBalance(updatedDestinationBalance);
+        // Step 9: Update accounts in deterministic account ID order.
+        // Both updates remain part of the same database transaction.
+
+        if (sourceAccountId < destinationAccountId) {
+
+            sourceAccount.setBalance(updatedSourceBalance);
+            accountRepository.flush();
+
+            destinationAccount.setBalance(updatedDestinationBalance);
+            accountRepository.flush();
+
+        } else {
+
+            destinationAccount.setBalance(updatedDestinationBalance);
+            accountRepository.flush();
+
+            sourceAccount.setBalance(updatedSourceBalance);
+            accountRepository.flush();
+        }
 
         // Step 10: Mark transaction successful
         transaction.setStatus(TransactionStatus.SUCCESS);

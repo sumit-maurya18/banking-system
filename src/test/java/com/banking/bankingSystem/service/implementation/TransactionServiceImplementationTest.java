@@ -7,6 +7,8 @@ import com.banking.bankingSystem.enums.AccountStatus;
 import com.banking.bankingSystem.enums.TransactionStatus;
 import com.banking.bankingSystem.enums.TransactionType;
 
+import com.banking.bankingSystem.repository.AccountRepository;
+
 import com.banking.bankingSystem.entity.FailedTransaction;
 import com.banking.bankingSystem.repository.FailedTransactionRepository;
 import com.banking.bankingSystem.repository.TransactionRepository;
@@ -33,6 +35,9 @@ class TransactionServiceImplementationTest {
 
     @Mock
     private TransactionRepository transactionRepository;
+
+    @Mock
+    private AccountRepository accountRepository;
 
     @Mock
     private TransactionAuditService transactionAuditService;

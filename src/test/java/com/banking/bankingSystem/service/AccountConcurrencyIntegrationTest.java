@@ -81,6 +81,8 @@ class AccountConcurrencyIntegrationTest {
 
         Long accountId = account.getAccountId();
 
+        Long initialVersion = account.getVersion();
+
         CountDownLatch accountsLoaded = new CountDownLatch(2);
         CountDownLatch allowUpdates = new CountDownLatch(1);
 
@@ -132,6 +134,9 @@ class AccountConcurrencyIntegrationTest {
 
         assertThat(updatedAccount.getBalance())
                 .isEqualByComparingTo("1100.00");
+
+        assertThat(updatedAccount.getVersion())
+                .isEqualTo(initialVersion + 1);
     }
 
     private void performConcurrentUpdate(
