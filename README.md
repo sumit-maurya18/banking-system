@@ -338,15 +338,23 @@ JPA persists enum values using:
 
 The PostgreSQL CHECK constraint enforces the same allowed values.
 
+### 9. Concurrency Control
+
 ### Concurrency Control
 
 The project uses optimistic locking through JPA's `@Version` annotation.
 
-The `accounts` table contains a `version` column to detect conflicting concurrent updates.
+The `accounts` table contains a `version` column to detect conflicting concurrent updates and prevent lost updates.
 
-Controlled retry logic and business-rule revalidation will be implemented to handle version conflicts.
+Optimistic-locking conflicts are handled through exception propagation and conflict resolution. Automatic transaction retries are not currently implemented.
 
-Fund transfers are designed to execute atomically. If either account update fails, the entire database transaction must roll back.
+Fund transfers execute atomically. Account updates are issued in deterministic ascending account-ID order to reduce deadlock risk during concurrent transfers.
+
+If either account update fails, the entire database transaction must roll back.
+
+Concurrent account updates, withdrawals, deposits, and transfers are covered by integration tests.
+
+Idempotency processing uses a database-enforced primary key on `idempotency_key`. Newly constructed `IdempotencyRecord` entities implement Spring Data JPA's `Persistable<String>` interface so that new records are persisted rather than incorrectly merged.
 
 ## 10. Running the Application
 
@@ -712,6 +720,38 @@ The performance evaluation will use at least 50,000 transactions and measure:
 - Updated `GlobalExceptionHandler.java` to handle idempotency-related exceptions.
 - Added validation for null, blank, oversized, and whitespace-padded idempotency keys.
 
+#### Day 9: Optimistic Locking and Concurrency Control
+
+**Optimistic Locking Verification**
+
+- Verified account version management using JPA `@Version`.
+- Added integration testing for concurrent account updates.
+- Verified that conflicting updates do not silently overwrite committed balances.
+- Verified account version increments after successful updates.
+
+**Optimistic-Locking Conflict Handling**
+
+- Added handling for optimistic-locking failures in idempotency coordination.
+- Added tests for conflicts with and without an existing committed idempotency record.
+- Preserved the existing optimistic-locking architecture without introducing pessimistic locking.
+
+**Concurrent Transaction Processing**
+
+- Tested concurrent withdrawals against a shared account balance.
+- Verified that concurrent withdrawals cannot collectively withdraw more than the available balance.
+- Tested concurrent deposits and account balance consistency.
+- Tested concurrent transfers in the same and opposite directions.
+- Implemented deterministic account update ordering using ascending account IDs to reduce transfer deadlocks.
+- Preserved transactional rollback and audit consistency.
+
+**Idempotency Concurrency Improvements**
+
+- Updated `IdempotencyRecord` to implement Spring Data JPA's `Persistable<String>`.
+- Added explicit entity-newness detection to ensure newly constructed idempotency records use persistence rather than merge semantics.
+- Retained the database primary-key constraint on `idempotency_key`.
+- Verified concurrent requests using the same key and identical payload.
+- Verified rejection of concurrent requests reusing the same key with different payloads.
+
 ### Development Progress
 
 | Day | Focus | Status |
@@ -724,7 +764,9 @@ The performance evaluation will use at least 50,000 transactions and measure:
 | Day 6 | Account-to-Account Fund Transfer and Transaction Safety | Completed |
 | Day 7 | Concurrent Transaction Processing | Completed |
 | Day 8 | Idempotency and Duplicate Transaction Prevention | Completed |
+| Day 9 | Optimistioc Locking and Concurrency Control | Completed |
+| Day 10 | Transaction Simulator and Workload Generation | Pending |
 
 ### Next Phase
 
-**Day 9 — [Next Planned Development Task]**
+**Day 10 — Transaction Simulator and Workload Generation**

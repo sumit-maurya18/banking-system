@@ -7,6 +7,7 @@ import com.banking.bankingSystem.repository.IdempotencyRecordRepository;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 import java.math.BigDecimal;
 
@@ -105,7 +106,8 @@ public class IdempotencyCoordinator {
             // The processor owns the database transaction.
             return operation.execute();
 
-        } catch (DataIntegrityViolationException exception) {
+        } catch (DataIntegrityViolationException |
+                 OptimisticLockingFailureException exception) {
 
             /*
              * The processor transaction has rolled back before control
