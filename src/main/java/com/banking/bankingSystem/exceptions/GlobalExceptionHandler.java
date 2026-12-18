@@ -68,6 +68,23 @@ public class GlobalExceptionHandler {
     }
 
     // --------------------------------------------------
+// TRANSACTION NOT FOUND
+// --------------------------------------------------
+
+    @ExceptionHandler(TransactionNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleTransactionNotFound(
+            TransactionNotFoundException ex,
+            HttpServletRequest request
+    ) {
+
+        return buildResponse(
+                HttpStatus.NOT_FOUND,
+                ex.getMessage(),
+                request
+        );
+    }
+
+    // --------------------------------------------------
     // ACCOUNT NOT ACTIVE
     // --------------------------------------------------
 

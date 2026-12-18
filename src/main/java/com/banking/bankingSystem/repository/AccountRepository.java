@@ -12,4 +12,6 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     List<Account> findByCustomer_CustomerId(Long customerId);
 
+    List<Account> findByCustomer_User_UserId(Long userId);
+
 }

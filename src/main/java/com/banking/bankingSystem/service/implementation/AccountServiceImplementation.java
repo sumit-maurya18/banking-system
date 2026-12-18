@@ -108,4 +108,9 @@ public class AccountServiceImplementation implements AccountService {
             );
         }
     }
+
+    @Override
+    public List<Account> getAccountsByUserId(Long userId) {
+        return accountRepository.findByCustomer_User_UserId(userId);
+    }
 }
