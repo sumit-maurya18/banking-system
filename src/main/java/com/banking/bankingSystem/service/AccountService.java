@@ -14,6 +14,8 @@ public interface AccountService {
 
     List<Account> getAccountsByCustomerId(Long customerId);
 
+    List<Account> getAccountsByUserId(Long userId);
+
     boolean accountExists(Long accountId);
 
     BigDecimal getAccountBalance(Long accountId);

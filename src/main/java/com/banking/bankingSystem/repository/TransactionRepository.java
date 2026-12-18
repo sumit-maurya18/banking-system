@@ -22,4 +22,10 @@ public interface TransactionRepository
             Long sourceAccountId,
             Long destinationAccountId
     );
+
+    List<Transaction>
+    findBySourceAccount_AccountIdOrDestinationAccount_AccountIdOrderByCreatedAtDesc(
+            Long sourceAccountId,
+            Long destinationAccountId
+    );
 }
