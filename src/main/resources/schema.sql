@@ -347,6 +347,92 @@ CREATE TABLE security_events (
 );
 
 
+-- SIMULATION_RUNS
+-- Stores the execution history of transaction simulator runs.
+-- Each record represents one complete or interrupted simulation run.
+-- Run status, execution timestamps and benchmark metrics are persisted.
+-- Report metrics are stored as individual columns for efficient querying.
+-- Simulation runs are independent of actual banking transaction records.
+-- Completed and failed runs can be removed according to the retention policy.
+-- QUEUED and RUNNING records must never be removed by retention cleanup.
+-- Stale RUNNING records are marked FAILED during application startup recovery.
+
+CREATE TABLE simulation_runs (
+                                 run_id VARCHAR(36)
+                                     CONSTRAINT nn_simulation_runs_run_id NOT NULL,
+
+                                 status VARCHAR(20)
+                                     CONSTRAINT nn_simulation_runs_status NOT NULL,
+
+                                 requested_transactions INTEGER
+                                     CONSTRAINT nn_simulation_runs_requested_transactions NOT NULL,
+
+                                 started_at TIMESTAMPTZ,
+
+                                 completed_at TIMESTAMPTZ,
+
+                                 error_message VARCHAR(2000),
+
+    -- Transaction execution counters
+
+                                 total_transactions BIGINT,
+
+                                 successful_transactions BIGINT,
+
+                                 business_rejected_transactions BIGINT,
+
+                                 processing_failed_transactions BIGINT,
+
+                                 executor_rejected_transactions BIGINT,
+
+                                 exceptional_transactions BIGINT,
+
+    -- Execution performance metrics
+
+                                 total_duration_millis BIGINT,
+
+                                 transactions_per_second DOUBLE PRECISION,
+
+                                 average_latency_millis DOUBLE PRECISION,
+
+                                 minimum_latency_millis DOUBLE PRECISION,
+
+                                 maximum_latency_millis DOUBLE PRECISION,
+
+                                 p95_latency_millis DOUBLE PRECISION,
+
+                                 p99_latency_millis DOUBLE PRECISION,
+
+                                 created_at TIMESTAMPTZ
+                                     CONSTRAINT nn_simulation_runs_created_at NOT NULL
+                                     DEFAULT CURRENT_TIMESTAMP,
+
+                                 CONSTRAINT pk_simulation_runs PRIMARY KEY (run_id),
+
+                                 CONSTRAINT ck_simulation_runs_status
+                                     CHECK (status IN ('QUEUED', 'RUNNING', 'COMPLETED', 'FAILED')),
+
+                                 CONSTRAINT ck_simulation_runs_requested_transactions
+                                     CHECK (requested_transactions > 0),
+
+                                 CONSTRAINT ck_simulation_runs_total_transactions
+                                     CHECK (total_transactions IS NULL OR total_transactions >= 0),
+
+                                 CONSTRAINT ck_simulation_runs_duration
+                                     CHECK (total_duration_millis IS NULL OR total_duration_millis >= 0)
+);
+
+
+-- SIMULATION_RUNS INDEXES
+-- Supports efficient filtering of simulation runs by execution status.
+-- Supports retention cleanup of expired completed and failed runs.
+
+CREATE INDEX idx_simulation_runs_status
+    ON simulation_runs(status);
+
+CREATE INDEX idx_simulation_runs_completed_at
+    ON simulation_runs(completed_at);
+
 -- INDEXES
 -- Primary keys and UNIQUE constraints already create indexes.
 -- These indexes support frequently used application queries.

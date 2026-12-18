@@ -5,7 +5,7 @@
 
 The Banking System uses PostgreSQL as its relational database.
 
-The database contains eight tables:
+The database contains nine tables:
 
 1. `users`
 2. `customers`
@@ -15,6 +15,7 @@ The database contains eight tables:
 6. `failed_transactions`
 7. `security_events`
 8. `idempotency_records`
+9. `simulation_runs`
 
 ---
 
@@ -223,6 +224,39 @@ Stores idempotency information associated with transaction requests to prevent d
 - Idempotency records must be persisted atomically with their associated transactions.
 - The foreign key uses `ON DELETE RESTRICT`.
 
+### 2.9 SIMULATION_RUNS
+
+Stores execution metadata and aggregate performance results for transaction-simulator runs.
+
+| Column | PostgreSQL Type | Constraints |
+|---|---|---|
+| run_id | VARCHAR(36) | Primary Key |
+| status | VARCHAR(20) | NOT NULL, CHECK IN (QUEUED, RUNNING, COMPLETED, FAILED) |
+| requested_transactions | INTEGER | NOT NULL, CHECK > 0 |
+| started_at | TIMESTAMPTZ | Nullable |
+| completed_at | TIMESTAMPTZ | Nullable |
+| error_message | VARCHAR(2000) | Nullable |
+| total_transactions | BIGINT | Nullable |
+| successful_transactions | BIGINT | Nullable |
+| business_rejected_transactions | BIGINT | Nullable |
+| processing_failed_transactions | BIGINT | Nullable |
+| executor_rejected_transactions | BIGINT | Nullable |
+| exceptional_transactions | BIGINT | Nullable |
+| total_duration_millis | BIGINT | Nullable, CHECK >= 0 |
+| transactions_per_second | DOUBLE PRECISION | Nullable |
+| average_latency_millis | DOUBLE PRECISION | Nullable |
+| minimum_latency_millis | DOUBLE PRECISION | Nullable |
+| maximum_latency_millis | DOUBLE PRECISION | Nullable |
+| p95_latency_millis | DOUBLE PRECISION | Nullable |
+| p99_latency_millis | DOUBLE PRECISION | Nullable |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
+
+**Note:**
+- Each record represents one simulator run and stores its lifecycle status and aggregate results.
+- Simulator run records are operational metadata; they do not represent individual banking transactions.
+- The table has no foreign key to `transactions`.
+- Completed and failed runs are eligible for retention cleanup according to the configured retention period.
+
 ---
 
 ## 3. Relationships
@@ -237,6 +271,8 @@ Stores idempotency information associated with transaction requests to prevent d
 | TRANSACTIONS | FAILED_TRANSACTIONS | One-to-zero-or-one |
 | USERS | SECURITY_EVENTS | One-to-many |
 | TRANSACTIONS | IDEMPOTENCY_RECORDS | One-to-zero-or-one |
+
+`SIMULATION_RUNS` is independent operational metadata and has no foreign-key relationship with the financial transaction tables.
 
 ---
 
@@ -291,6 +327,8 @@ The following indexes are planned to support frequently executed queries.
 | transaction_audit | transaction_record_id, created_at | Retrieve transaction audit history |
 | security_events | user_id, created_at | Retrieve security events for a user |
 | idempotency_records | idempotency_key | Retrieve existing transaction results and detect duplicate requests |
+| simulation_runs | status | Find queued, running, completed, and failed simulator runs |
+| simulation_runs | completed_at | Identify completed or failed runs eligible for retention cleanup |
 
 ---
 
