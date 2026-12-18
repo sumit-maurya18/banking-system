@@ -10,7 +10,7 @@ The Multi-Threaded Banking Transaction Processing System simulates core banking 
 
 The application is designed to support customer management, bank account management, deposits, withdrawals, and fund transfers.
 
-A bounded thread pool will process multiple transactions concurrently, while database transactions and concurrency-control mechanisms will protect account balances from race conditions and inconsistent updates.
+A bounded thread pool processes multiple transactions concurrently. Database transactions, idempotency coordination, and optimistic locking protect account balances from race conditions and inconsistent updates.
 
 ## 2. Technology Stack
 
@@ -34,7 +34,7 @@ A bounded thread pool will process multiple transactions concurrently, while dat
 
 ## 3. Core Features
 
-Planned system capabilities:
+System capabilities:
 
 - Customer registration and management.
 - Bank account creation and management.
@@ -70,10 +70,12 @@ banking-system/
 │   │   │               ├── BankingSystemApplication.java
 │   │   │               │
 │   │   │               ├── config/
+│   │   │               │   ├── SimulatorExecutorConfig.java
+│   │   │               │   ├── SimulatorProperties.java
 │   │   │               │   └── TransactionExecutorConfig.java
 │   │   │               │
 │   │   │               ├── controller/
-│   │   │               │
+│   │   │               │   └── SimulationAdminController.java
 │   │   │               ├── dto/
 │   │   │               │
 │   │   │               ├── entity/
@@ -81,6 +83,7 @@ banking-system/
 │   │   │               │   ├── Customer.java
 │   │   │               │   ├── FailedTransaction.java
 │   │   │               │   ├── SecurityEvent.java
+│   │   │               │   └── SimulationRun.java
 │   │   │               │   ├── Transaction.java
 │   │   │               │   ├── TransactionAudit.java
 │   │   │               │   └── User.java
@@ -106,6 +109,7 @@ banking-system/
 │   │   │               │   ├── CustomerRepository.java
 │   │   │               │   ├── FailedTransactionRepository.java
 │   │   │               │   ├── SecurityEventRepository.java
+│   │   │               │   └── SimulationRunRepository.java
 │   │   │               │   ├── TransactionAuditRepository.java
 │   │   │               │   ├── TransactionRepository.java
 │   │   │               │   └── UserRepository.java
@@ -255,11 +259,23 @@ src/main/resources/application.properties
 
 The application reads database configuration through environment variables.
 
-Hibernate schema generation is disabled. Database schema management is handled through SQL scripts.
+Hibernate schema generation is disabled (`spring.jpa.hibernate.ddl-auto=validate`). Database schema initialization is not automatic (`spring.sql.init.mode=never`); the checked-in `schema.sql` is used to manage the schema.
+
+The transaction simulator is disabled by default. Its current settings are maintained in `application.properties`:
+
+```properties
+banking.simulator.enabled=false
+banking.simulator.total-transactions=50000
+banking.simulator.max-in-flight=100
+banking.simulator.fixture-account-count=100
+banking.simulator.initial-balance=100000.00
+banking.simulator.retention-days=30
+banking.simulator.cleanup-cron=0 0 2 * * *
+```
 
 ## 8. Database Architecture
 
-The database contains eight tables:
+The database contains nine tables:
 
 | Table | Responsibility |
 |---|---|
@@ -271,6 +287,7 @@ The database contains eight tables:
 | failed_transactions | Structured failure information |
 | security_events | Basic security-related events |
 | idempotency_records | Idempotency keys, request hashes, and references to original transactions |
+| simulation_runs | Simulator run lifecycle, aggregate outcome counts, and performance metrics |
 
 ### Entity Relationships
 
@@ -280,6 +297,7 @@ The database contains eight tables:
 - TRANSACTIONS → TRANSACTION_AUDIT: One-to-many.
 - TRANSACTIONS → FAILED_TRANSACTIONS: One-to-zero-or-one.
 - USERS → SECURITY_EVENTS: One-to-many.
+- SIMULATION_RUNS: Independent run-history table; it has no foreign-key relationship to individual banking transactions.
 
 ### Database Design Documentation
 
@@ -472,6 +490,10 @@ Test coverage includes:
 
 The system implements concurrent transaction processing using a bounded `ThreadPoolExecutor` and asynchronous execution through `CompletableFuture`.
 
+The transaction simulator uses a separate bounded simulation-runner executor. It submits generated deposit, withdrawal, and transfer requests through the existing `TransactionProcessingService`; it does not implement a separate banking transaction engine. The simulator submission coordinator limits outstanding transaction futures using `banking.simulator.max-in-flight`.
+
+Simulator fixture preparation reuses dedicated simulator accounts without resetting existing balances. Resetting fixture balances is a separate, explicit administrator operation. A process-local guard prevents simulation and fixture reset from overlapping in one application instance; it is not a distributed lock.
+
 Implemented mechanisms:
 
 - Bounded `ThreadPoolExecutor` for controlled concurrent execution.
@@ -522,22 +544,31 @@ Sensitive information such as passwords, password hashes, and authentication tok
 
 ## 16. Performance Testing
 
-The system will be evaluated under different concurrent workloads.
+The configurable transaction simulator supports a workload of up to 50,000 transaction requests, covering deposits, withdrawals, and account-to-account transfers. Workload generation and fixture preparation occur before the benchmark timer starts.
 
-Planned worker-thread configurations:
+Required transaction-executor worker configurations:
 
 - 1 worker thread
 - 5 worker threads
 - 10 worker threads
 - 20 worker threads
 
-The performance evaluation will use at least 50,000 transactions and measure:
+For comparable runs, set the transaction executor's core and maximum pool sizes to the same worker count. Keep queue capacity, `max-in-flight`, database settings, fixture count, initial balance, and workload size identical. Restart the application between configurations.
 
-- Total execution time.
+The simulator records:
+
+- Total transaction requests.
 - Successful transactions.
-- Failed transactions.
-- Transactions per second (TPS).
-- Concurrency-related bottlenecks.
+- Business-rejected transactions.
+- Processing-failed transactions.
+- Executor-rejected transactions.
+- Exceptional transactions.
+- Total execution time and transactions per second (TPS).
+- Average, minimum, maximum, p95, and p99 transaction latency.
+
+The generated workload uses random account selection and amounts, so separate runs are not deterministic replays. Actual performance comparisons still need to be executed; implementing the simulator does not constitute benchmark results.
+
+For measurement runs, disable SQL statement logging and SQL formatting, and use identical settings for all worker configurations. Reset only dedicated simulator fixture balances between comparable runs; do not reset ordinary customer balances.
 
 
 ### Completed Work
@@ -673,22 +704,22 @@ The performance evaluation will use at least 50,000 transactions and measure:
 #### Day 7: Concurrent Transaction Processing
 
 **Thread Pool Configuration**
-    - Created `TransactionExecutorConfig.java`.
-    - Configured a bounded `ThreadPoolExecutor`.
-    - Added configurable core pool size, maximum pool size, queue capacity, and keep-alive time.
-    - Configured named worker threads using the `bank-transaction-` prefix.
-    - Implemented `AbortPolicy` for handling executor overload.
+- Created `TransactionExecutorConfig.java`.
+- Configured a bounded `ThreadPoolExecutor`.
+- Added configurable core pool size, maximum pool size, queue capacity, and keep-alive time.
+- Configured named worker threads using the `bank-transaction-` prefix.
+- Implemented `AbortPolicy` for handling executor overload.
 
 **Asynchronous Transaction Processing**
-    - Created `TransactionProcessingService.java`.
-    - Implemented asynchronous methods for deposits, withdrawals, and account-to-account transfers.
-    - Used `CompletableFuture` for asynchronous execution.
-    - Handled task-submission failures caused by executor rejection.
+- Created `TransactionProcessingService.java`.
+- Implemented asynchronous methods for deposits, withdrawals, and account-to-account transfers.
+- Used `CompletableFuture` for asynchronous execution.
+- Handled task-submission failures caused by executor rejection.
 
 **Transaction and Concurrency Safety**
-    - Retained the existing transactional service methods.
-    - Preserved optimistic locking through JPA `@Version`.
-    - Used the configured executor for concurrent transaction processing.
+- Retained the existing transactional service methods.
+- Preserved optimistic locking through JPA `@Version`.
+- Used the configured executor for concurrent transaction processing.
 ---
 
 #### Day 8: Idempotency and Duplicate Transaction Prevention
@@ -752,6 +783,28 @@ The performance evaluation will use at least 50,000 transactions and measure:
 - Verified concurrent requests using the same key and identical payload.
 - Verified rejection of concurrent requests reusing the same key with different payloads.
 
+#### Day 10: Transaction Simulator and Workload Generation
+
+**Simulator Configuration and Lifecycle**
+- Added configurable simulator settings; the simulator is disabled by default.
+- Added a separate bounded executor for simulation-runner tasks.
+- Added administrator endpoints to queue a run, retrieve its status, and explicitly reset simulator fixtures.
+- Added persisted simulation-run lifecycle states: `QUEUED`, `RUNNING`, `COMPLETED`, and `FAILED`.
+- Added startup recovery for interrupted runs and retention cleanup for completed/failed run records.
+
+**Fixture and Workload Generation**
+- Added dedicated simulator customers and accounts.
+- Fixture preparation reuses existing fixtures without resetting balances.
+- Added explicit fixture reset with validation before balance mutation.
+- Added deposit, withdrawal, and transfer workload generation with unique simulator idempotency keys.
+- Added bounded in-flight transaction submission.
+
+**Processing and Reporting**
+- Routes generated requests through the existing `TransactionProcessingService`.
+- Preserves the existing idempotency, validation, transaction persistence, audit, and optimistic-locking path.
+- Classifies successful, business-rejected, processing-failed, executor-rejected, and exceptional outcomes.
+- Reports duration, TPS, average latency, minimum/maximum latency, p95, and p99.
+
 ### Development Progress
 
 | Day | Focus | Status |
@@ -764,9 +817,9 @@ The performance evaluation will use at least 50,000 transactions and measure:
 | Day 6 | Account-to-Account Fund Transfer and Transaction Safety | Completed |
 | Day 7 | Concurrent Transaction Processing | Completed |
 | Day 8 | Idempotency and Duplicate Transaction Prevention | Completed |
-| Day 9 | Optimistioc Locking and Concurrency Control | Completed |
-| Day 10 | Transaction Simulator and Workload Generation | Pending |
+| Day 9 | Optimistic Locking and Concurrency Control | Completed |
+| Day 10 | Transaction Simulator and Workload Generation | Completed |
 
 ### Next Phase
 
-**Day 10 — Transaction Simulator and Workload Generation**
+**Day 11**

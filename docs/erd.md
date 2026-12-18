@@ -1,6 +1,6 @@
 # Entity Relationship Diagram
 
-There are **8 database tables** in the system.
+There are **9 database tables** in the system.
 
 ```mermaid
 erDiagram
@@ -97,6 +97,29 @@ erDiagram
         BIGINT transaction_id FK,UK
         TIMESTAMPTZ created_at
     }
+
+    SIMULATION_RUNS {
+        VARCHAR run_id PK
+        VARCHAR status
+        INTEGER requested_transactions
+        TIMESTAMPTZ started_at
+        TIMESTAMPTZ completed_at
+        VARCHAR error_message
+        BIGINT total_transactions
+        BIGINT successful
+        BIGINT business_rejected
+        BIGINT processing_failed
+        BIGINT executor_rejected
+        BIGINT exceptional
+        BIGINT total_duration_millis
+        DOUBLE_PRECISION transactions_per_second
+        DOUBLE_PRECISION average_latency_millis
+        DOUBLE_PRECISION min_latency_millis
+        DOUBLE_PRECISION max_latency_millis
+        DOUBLE_PRECISION p95_latency_millis
+        DOUBLE_PRECISION p99_latency_millis
+        TIMESTAMPTZ created_at
+    }
 ```
 
 ## Relationship Notes
@@ -108,6 +131,7 @@ erDiagram
 5. **TRANSACTIONS → FAILED_TRANSACTIONS:** A transaction can have zero or one structured failure record.
 6. **USERS → SECURITY_EVENTS:** A user can generate multiple security events. The user reference can be null for unauthenticated events.
 7. **TRANSACTIONS → IDEMPOTENCY_RECORDS:** A transaction can have zero or one idempotency record. Each idempotency record references exactly one transaction through a unique foreign key.
+8. **SIMULATION_RUNS:** Simulation-run records are independent execution and benchmark summaries. They do not have a foreign-key relationship with financial transactions, accounts, or users.
 
 ## Design Notes
 
@@ -124,3 +148,7 @@ erDiagram
 - `accounts.version` supports optimistic locking through JPA's `@Version`.
 - Financial transaction history must be preserved. Account and transaction relationships should not allow accidental deletion of historical records.
 - Idempotency records must be persisted atomically with their associated transactions to maintain consistency. The foreign key uses `ON DELETE RESTRICT` to prevent deletion of a referenced transaction.
+- `simulation_runs.run_id` is the primary key for a simulator execution record. The table stores run status, requested workload size, execution timestamps, outcome counters, duration, throughput, and latency statistics.
+- `simulation_runs` is operational benchmark metadata. It is independent of financial transaction history and does not reference individual transaction records.
+- The `simulation_runs.status` values are `QUEUED`, `RUNNING`, `COMPLETED`, and `FAILED`.
+- The `simulation_runs` table is indexed by `status` and `completed_at` to support run-status queries and retention cleanup.

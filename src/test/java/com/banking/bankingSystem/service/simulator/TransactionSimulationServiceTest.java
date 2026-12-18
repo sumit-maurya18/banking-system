@@ -1,0 +1,130 @@
+package com.banking.bankingSystem.service.simulator;
+
+import com.banking.bankingSystem.config.SimulatorProperties;
+import com.banking.bankingSystem.service.simulator.model.SimulatedTransactionRequest;
+import com.banking.bankingSystem.service.simulator.model.SimulationReport;
+import com.banking.bankingSystem.service.simulator.model.TransactionExecutionResult;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+
+import java.time.Instant;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class TransactionSimulationServiceTest {
+
+    private SimulatorProperties properties;
+    private SimulatorFixtureService fixtureService;
+    private TransactionWorkloadGenerator workloadGenerator;
+    private SimulationSubmissionCoordinator submissionCoordinator;
+    private SimulationReportService reportService;
+
+    private TransactionSimulationService simulationService;
+
+    @BeforeEach
+    void setUp() {
+        properties = new SimulatorProperties();
+        properties.setEnabled(true);
+        properties.setTotalTransactions(100);
+
+        fixtureService = mock(SimulatorFixtureService.class);
+        workloadGenerator = mock(TransactionWorkloadGenerator.class);
+        submissionCoordinator = mock(SimulationSubmissionCoordinator.class);
+        reportService = mock(SimulationReportService.class);
+
+        simulationService = new TransactionSimulationService(
+                properties,
+                fixtureService,
+                workloadGenerator,
+                submissionCoordinator,
+                reportService
+        );
+    }
+
+    @Test
+    void runSimulation_shouldExecuteCompletePipeline() {
+
+        List<Long> accountIds = List.of(1L, 2L);
+
+        List<SimulatedTransactionRequest> requests = List.of();
+        List<TransactionExecutionResult> results = List.of();
+
+        SimulationReport expectedReport = mock(SimulationReport.class);
+
+        when(fixtureService.prepareFixtures())
+                .thenReturn(accountIds);
+
+        when(workloadGenerator.generate(100, accountIds))
+                .thenReturn(requests);
+
+        when(submissionCoordinator.submitAll(requests))
+                .thenReturn(results);
+
+        when(reportService.generateReport(
+                eq(results),
+                any(Instant.class),
+                any(Instant.class)
+        )).thenReturn(expectedReport);
+
+        SimulationReport actualReport =
+                simulationService.runSimulation();
+
+        assertSame(expectedReport, actualReport);
+
+        InOrder inOrder = inOrder(
+                fixtureService,
+                workloadGenerator,
+                submissionCoordinator,
+                reportService
+        );
+
+        inOrder.verify(fixtureService).prepareFixtures();
+        inOrder.verify(workloadGenerator).generate(100, accountIds);
+        inOrder.verify(submissionCoordinator).submitAll(requests);
+        inOrder.verify(reportService).generateReport(
+                eq(results),
+                any(Instant.class),
+                any(Instant.class)
+        );
+    }
+
+    @Test
+    void runSimulation_shouldRejectWhenSimulatorDisabled() {
+
+        properties.setEnabled(false);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> simulationService.runSimulation()
+        );
+
+        verifyNoInteractions(
+                fixtureService,
+                workloadGenerator,
+                submissionCoordinator,
+                reportService
+        );
+    }
+
+    @Test
+    void runSimulation_shouldRejectNonPositiveTransactionCount() {
+
+        properties.setTotalTransactions(0);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> simulationService.runSimulation()
+        );
+
+        verifyNoInteractions(
+                fixtureService,
+                workloadGenerator,
+                submissionCoordinator,
+                reportService
+        );
+    }
+}

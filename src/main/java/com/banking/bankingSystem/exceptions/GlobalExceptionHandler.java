@@ -12,6 +12,8 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
+import org.springframework.web.server.ResponseStatusException;
+
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -209,6 +211,37 @@ public class GlobalExceptionHandler {
         return buildResponse(
                 HttpStatus.CONFLICT,
                 ex.getMessage(),
+                request
+        );
+    }
+
+    // --------------------------------------------------
+// HTTP RESPONSE STATUS EXCEPTION
+// --------------------------------------------------
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> handleResponseStatusException(
+            ResponseStatusException ex,
+            HttpServletRequest request
+    ) {
+
+        HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+
+        if (status == null) {
+            Map<String, Object> response = new LinkedHashMap<>();
+
+            response.put("timestamp", Instant.now());
+            response.put("status", ex.getStatusCode().value());
+            response.put("error", "HTTP Error");
+            response.put("message", ex.getReason());
+            response.put("path", request.getRequestURI());
+
+            return ResponseEntity.status(ex.getStatusCode()).body(response);
+        }
+
+        return buildResponse(
+                status,
+                ex.getReason() != null ? ex.getReason() : status.getReasonPhrase(),
                 request
         );
     }
