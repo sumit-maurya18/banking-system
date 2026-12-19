@@ -9,5 +9,7 @@ public record SimulationRunSnapshot(
         Instant startedAt,
         Instant completedAt,
         SimulationReport report,
-        String errorMessage
-) {}
+        String errorMessage,
+        SimulationExecutorConfiguration executorConfiguration
+) {
+}

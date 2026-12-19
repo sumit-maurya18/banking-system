@@ -7,6 +7,12 @@ import org.springframework.context.annotation.Import;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.banking.bankingSystem.security.handler.LoginSuccessHandler;
+import com.banking.bankingSystem.security.handler.LoginFailureHandler;
+import com.banking.bankingSystem.security.handler.LogoutSuccessHandler;
+
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -15,6 +21,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = SecurityTestController.class)
 @Import(SecurityConfig.class)
 class SecurityConfigTest {
+
+    @MockitoBean
+    private LoginSuccessHandler loginSuccessHandler;
+
+    @MockitoBean
+    private LoginFailureHandler loginFailureHandler;
+
+    @MockitoBean
+    private LogoutSuccessHandler logoutSuccessHandler;
 
     @Autowired
     private MockMvc mockMvc;

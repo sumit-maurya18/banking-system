@@ -1,3 +1,4 @@
+
 package com.banking.bankingSystem.controller;
 
 import com.banking.bankingSystem.security.config.SecurityConfig;
@@ -6,6 +7,10 @@ import com.banking.bankingSystem.service.simulator.model.SimulationRunSnapshot;
 import com.banking.bankingSystem.service.simulator.model.SimulationRunStatus;
 
 import org.junit.jupiter.api.Test;
+
+import com.banking.bankingSystem.security.handler.LoginSuccessHandler;
+import com.banking.bankingSystem.security.handler.LoginFailureHandler;
+import com.banking.bankingSystem.security.handler.LogoutSuccessHandler;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -31,6 +36,15 @@ class SimulationAdminControllerTest {
     private MockMvc mockMvc;
 
     @MockitoBean
+    private LoginSuccessHandler loginSuccessHandler;
+
+    @MockitoBean
+    private LoginFailureHandler loginFailureHandler;
+
+    @MockitoBean
+    private LogoutSuccessHandler logoutSuccessHandler;
+
+    @MockitoBean
     private SimulationRunManager simulationRunManager;
 
     private static final String BASE_URL =
@@ -48,6 +62,7 @@ class SimulationAdminControllerTest {
                 "run-123",
                 SimulationRunStatus.QUEUED,
                 50000,
+                null,
                 null,
                 null,
                 null,
@@ -126,6 +141,7 @@ class SimulationAdminControllerTest {
                 "run-123",
                 SimulationRunStatus.COMPLETED,
                 50000,
+                null,
                 null,
                 null,
                 null,

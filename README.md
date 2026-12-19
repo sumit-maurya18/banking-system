@@ -1,4 +1,4 @@
-# Multi-Threaded Banking Transaction Processing System
+﻿# Multi-Threaded Banking Transaction Processing System
 
 A Java-based banking application designed to process financial transactions safely and efficiently under concurrent workloads.
 
@@ -52,134 +52,134 @@ System capabilities:
 
 ```text
 banking-system/
-│
-├── .git/
-├── .idea/
-├── .mvn/
-├── database/
-├── docs/
-│   ├── database-design.md
-│   └── erd.md
-│
-├── src/
-│   ├── main/
-│   │   ├── java/
-│   │   │   └── com/
-│   │   │       └── banking/
-│   │   │           └── bankingSystem/
-│   │   │               ├── BankingSystemApplication.java
-│   │   │               │
-│   │   │               ├── config/
-│   │   │               │   ├── SimulatorExecutorConfig.java
-│   │   │               │   ├── SimulatorProperties.java
-│   │   │               │   └── TransactionExecutorConfig.java
-│   │   │               │
-│   │   │               ├── controller/
-│   │   │               │   └── SimulationAdminController.java
-│   │   │               ├── dto/
-│   │   │               │
-│   │   │               ├── entity/
-│   │   │               │   ├── Account.java
-│   │   │               │   ├── Customer.java
-│   │   │               │   ├── FailedTransaction.java
-│   │   │               │   ├── SecurityEvent.java
-│   │   │               │   └── SimulationRun.java
-│   │   │               │   ├── Transaction.java
-│   │   │               │   ├── TransactionAudit.java
-│   │   │               │   └── User.java
-│   │   │               │
-│   │   │               ├── enums/
-│   │   │               │   ├── AccountStatus.java
-│   │   │               │   ├── AccountType.java
-│   │   │               │   ├── SecurityEventOutcome.java
-│   │   │               │   ├── TransactionStatus.java
-│   │   │               │   ├── TransactionType.java
-│   │   │               │   ├── UserRole.java
-│   │   │               │   └── UserStatus.java
-│   │   │               │
-│   │   │               ├── exceptions/
-│   │   │               │   ├── AccountNotActiveException.java
-│   │   │               │   ├── AccountNotFoundException.java
-│   │   │               │   ├── AccountOwnershipException.java
-│   │   │               │   ├── GlobalExceptionHandler.java
-│   │   │               │   └── InvalidTransactionAmountException.java
-│   │   │               │
-│   │   │               ├── repository/
-│   │   │               │   ├── AccountRepository.java
-│   │   │               │   ├── CustomerRepository.java
-│   │   │               │   ├── FailedTransactionRepository.java
-│   │   │               │   ├── SecurityEventRepository.java
-│   │   │               │   └── SimulationRunRepository.java
-│   │   │               │   ├── TransactionAuditRepository.java
-│   │   │               │   ├── TransactionRepository.java
-│   │   │               │   └── UserRepository.java
-│   │   │               │
-│   │   │               └── service/
-│   │   │                   ├── AccountService.java
-│   │   │                   ├── TransactionAuditService.java
-│   │   │                   ├── TransactionProcessingService.java
-│   │   │                   ├── TransactionService.java
-│   │   │                   │
-│   │   │                   └── implementation/
-│   │   │                       ├── AccountServiceImplementation.java
-│   │   │                       ├── TransactionAuditServiceImplementation.java
-│   │   │                       └── TransactionServiceImplementation.java
-│   │   │
-│   │   └── resources/
-│   │       ├── static/
-│   │       ├── templates/
-│   │       ├── application.properties
-│   │       └── schema.sql
-│   │
-│   └── test/
-│       └── java/
-│           └── com/
-│               └── banking/
-│                   └── bankingSystem/
-│                       ├── BankingSystemApplicationTests.java
-│                       │
-│                       ├── config/
-│                       │   └── TransactionExecutorConfigTest.java
-│                       │
-│                       ├── entity/
-│                       │   ├── EntityPersistenceTest.java
-│                       │   └── EntityValidationTest.java
-│                       │
-│                       ├── exceptions/
-│                       │   └── GlobalExceptionHandlerTest.java
-│                       │
-│                       ├── repository/
-│                       │   ├── AccountRepositoryTest.java
-│                       │   ├── CustomerRepositoryTest.java
-│                       │   ├── FailedTransactionRepositoryTest.java
-│                       │   ├── SecurityEventRepositoryTest.java
-│                       │   ├── TransactionAuditRepositoryTest.java
-│                       │   ├── TransactionRepositoryTest.java
-│                       │   └── UserRepositoryTest.java
-│                       │
-│                       └── service/
-│                           ├── AccountConcurrencyIntegrationTest.java
-│                           ├── TransactionProcessingConcurrencyIntegrationTest.java
-│                           ├── TransactionProcessingServiceTest.java
-│                           ├── TransactionRollbackIntegrationTest.java
-│                           │
-│                           └── implementation/
-│                               ├── AccountServiceImplementationTest.java
-│                               ├── TransactionAuditServiceImplementationTest.java
-│                               ├── TransactionServiceImplementationTest.java
-│                               └── TransactionServiceIntegrationTest.java
-│
-├── target/                  # Generated Maven build output
-├── .env
-├── .gitattributes
-├── .gitignore
-├── banking-system.iml
-├── classpath.txt
-├── HELP.md
-├── mvnw
-├── mvnw.cmd
-├── pom.xml
-└── README.md
+â”‚
+â”œâ”€â”€ .git/
+â”œâ”€â”€ .idea/
+â”œâ”€â”€ .mvn/
+â”œâ”€â”€ database/
+â”œâ”€â”€ docs/
+â”‚   â”œâ”€â”€ database-design.md
+â”‚   â””â”€â”€ erd.md
+â”‚
+â”œâ”€â”€ src/
+â”‚   â”œâ”€â”€ main/
+â”‚   â”‚   â”œâ”€â”€ java/
+â”‚   â”‚   â”‚   â””â”€â”€ com/
+â”‚   â”‚   â”‚       â””â”€â”€ banking/
+â”‚   â”‚   â”‚           â””â”€â”€ bankingSystem/
+â”‚   â”‚   â”‚               â”œâ”€â”€ BankingSystemApplication.java
+â”‚   â”‚   â”‚               â”‚
+â”‚   â”‚   â”‚               â”œâ”€â”€ config/
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ SimulatorExecutorConfig.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ SimulatorProperties.java
+â”‚   â”‚   â”‚               â”‚   â””â”€â”€ TransactionExecutorConfig.java
+â”‚   â”‚   â”‚               â”‚
+â”‚   â”‚   â”‚               â”œâ”€â”€ controller/
+â”‚   â”‚   â”‚               â”‚   â””â”€â”€ SimulationAdminController.java
+â”‚   â”‚   â”‚               â”œâ”€â”€ dto/
+â”‚   â”‚   â”‚               â”‚
+â”‚   â”‚   â”‚               â”œâ”€â”€ entity/
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ Account.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ Customer.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ FailedTransaction.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ SecurityEvent.java
+â”‚   â”‚   â”‚               â”‚   â””â”€â”€ SimulationRun.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ Transaction.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ TransactionAudit.java
+â”‚   â”‚   â”‚               â”‚   â””â”€â”€ User.java
+â”‚   â”‚   â”‚               â”‚
+â”‚   â”‚   â”‚               â”œâ”€â”€ enums/
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ AccountStatus.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ AccountType.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ SecurityEventOutcome.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ TransactionStatus.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ TransactionType.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ UserRole.java
+â”‚   â”‚   â”‚               â”‚   â””â”€â”€ UserStatus.java
+â”‚   â”‚   â”‚               â”‚
+â”‚   â”‚   â”‚               â”œâ”€â”€ exceptions/
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ AccountNotActiveException.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ AccountNotFoundException.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ AccountOwnershipException.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ GlobalExceptionHandler.java
+â”‚   â”‚   â”‚               â”‚   â””â”€â”€ InvalidTransactionAmountException.java
+â”‚   â”‚   â”‚               â”‚
+â”‚   â”‚   â”‚               â”œâ”€â”€ repository/
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ AccountRepository.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ CustomerRepository.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ FailedTransactionRepository.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ SecurityEventRepository.java
+â”‚   â”‚   â”‚               â”‚   â””â”€â”€ SimulationRunRepository.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ TransactionAuditRepository.java
+â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ TransactionRepository.java
+â”‚   â”‚   â”‚               â”‚   â””â”€â”€ UserRepository.java
+â”‚   â”‚   â”‚               â”‚
+â”‚   â”‚   â”‚               â””â”€â”€ service/
+â”‚   â”‚   â”‚                   â”œâ”€â”€ AccountService.java
+â”‚   â”‚   â”‚                   â”œâ”€â”€ TransactionAuditService.java
+â”‚   â”‚   â”‚                   â”œâ”€â”€ TransactionProcessingService.java
+â”‚   â”‚   â”‚                   â”œâ”€â”€ TransactionService.java
+â”‚   â”‚   â”‚                   â”‚
+â”‚   â”‚   â”‚                   â””â”€â”€ implementation/
+â”‚   â”‚   â”‚                       â”œâ”€â”€ AccountServiceImplementation.java
+â”‚   â”‚   â”‚                       â”œâ”€â”€ TransactionAuditServiceImplementation.java
+â”‚   â”‚   â”‚                       â””â”€â”€ TransactionServiceImplementation.java
+â”‚   â”‚   â”‚
+â”‚   â”‚   â””â”€â”€ resources/
+â”‚   â”‚       â”œâ”€â”€ static/
+â”‚   â”‚       â”œâ”€â”€ templates/
+â”‚   â”‚       â”œâ”€â”€ application.properties
+â”‚   â”‚       â””â”€â”€ schema.sql
+â”‚   â”‚
+â”‚   â””â”€â”€ test/
+â”‚       â””â”€â”€ java/
+â”‚           â””â”€â”€ com/
+â”‚               â””â”€â”€ banking/
+â”‚                   â””â”€â”€ bankingSystem/
+â”‚                       â”œâ”€â”€ BankingSystemApplicationTests.java
+â”‚                       â”‚
+â”‚                       â”œâ”€â”€ config/
+â”‚                       â”‚   â””â”€â”€ TransactionExecutorConfigTest.java
+â”‚                       â”‚
+â”‚                       â”œâ”€â”€ entity/
+â”‚                       â”‚   â”œâ”€â”€ EntityPersistenceTest.java
+â”‚                       â”‚   â””â”€â”€ EntityValidationTest.java
+â”‚                       â”‚
+â”‚                       â”œâ”€â”€ exceptions/
+â”‚                       â”‚   â””â”€â”€ GlobalExceptionHandlerTest.java
+â”‚                       â”‚
+â”‚                       â”œâ”€â”€ repository/
+â”‚                       â”‚   â”œâ”€â”€ AccountRepositoryTest.java
+â”‚                       â”‚   â”œâ”€â”€ CustomerRepositoryTest.java
+â”‚                       â”‚   â”œâ”€â”€ FailedTransactionRepositoryTest.java
+â”‚                       â”‚   â”œâ”€â”€ SecurityEventRepositoryTest.java
+â”‚                       â”‚   â”œâ”€â”€ TransactionAuditRepositoryTest.java
+â”‚                       â”‚   â”œâ”€â”€ TransactionRepositoryTest.java
+â”‚                       â”‚   â””â”€â”€ UserRepositoryTest.java
+â”‚                       â”‚
+â”‚                       â””â”€â”€ service/
+â”‚                           â”œâ”€â”€ AccountConcurrencyIntegrationTest.java
+â”‚                           â”œâ”€â”€ TransactionProcessingConcurrencyIntegrationTest.java
+â”‚                           â”œâ”€â”€ TransactionProcessingServiceTest.java
+â”‚                           â”œâ”€â”€ TransactionRollbackIntegrationTest.java
+â”‚                           â”‚
+â”‚                           â””â”€â”€ implementation/
+â”‚                               â”œâ”€â”€ AccountServiceImplementationTest.java
+â”‚                               â”œâ”€â”€ TransactionAuditServiceImplementationTest.java
+â”‚                               â”œâ”€â”€ TransactionServiceImplementationTest.java
+â”‚                               â””â”€â”€ TransactionServiceIntegrationTest.java
+â”‚
+â”œâ”€â”€ target/                  # Generated Maven build output
+â”œâ”€â”€ .env
+â”œâ”€â”€ .gitattributes
+â”œâ”€â”€ .gitignore
+â”œâ”€â”€ banking-system.iml
+â”œâ”€â”€ classpath.txt
+â”œâ”€â”€ HELP.md
+â”œâ”€â”€ mvnw
+â”œâ”€â”€ mvnw.cmd
+â”œâ”€â”€ pom.xml
+â””â”€â”€ README.md
 ```
 
 ## 5. Prerequisites
@@ -291,12 +291,12 @@ The database contains nine tables:
 
 ### Entity Relationships
 
-- USERS → CUSTOMERS: One-to-zero-or-one.
-- CUSTOMERS → ACCOUNTS: One-to-many.
-- ACCOUNTS → TRANSACTIONS: One-to-many through source and destination account references.
-- TRANSACTIONS → TRANSACTION_AUDIT: One-to-many.
-- TRANSACTIONS → FAILED_TRANSACTIONS: One-to-zero-or-one.
-- USERS → SECURITY_EVENTS: One-to-many.
+- USERS â†’ CUSTOMERS: One-to-zero-or-one.
+- CUSTOMERS â†’ ACCOUNTS: One-to-many.
+- ACCOUNTS â†’ TRANSACTIONS: One-to-many through source and destination account references.
+- TRANSACTIONS â†’ TRANSACTION_AUDIT: One-to-many.
+- TRANSACTIONS â†’ FAILED_TRANSACTIONS: One-to-zero-or-one.
+- USERS â†’ SECURITY_EVENTS: One-to-many.
 - SIMULATION_RUNS: Independent run-history table; it has no foreign-key relationship to individual banking transactions.
 
 ### Database Design Documentation
@@ -364,7 +364,7 @@ The project uses optimistic locking through JPA's `@Version` annotation.
 
 The `accounts` table contains a `version` column to detect conflicting concurrent updates and prevent lost updates.
 
-Optimistic-locking conflicts are handled through exception propagation and conflict resolution. Automatic transaction retries are not currently implemented.
+Optimistic-locking conflicts are handled through exception propagation, idempotency conflict resolution, and configurable fixed-delay retries. The retry policy supports configurable maximum attempts and retry delay.
 
 Fund transfers execute atomically. Account updates are issued in deterministic ascending account-ID order to reduce deadlock risk during concurrent transfers.
 
@@ -566,7 +566,7 @@ The simulator records:
 - Total execution time and transactions per second (TPS).
 - Average, minimum, maximum, p95, and p99 transaction latency.
 
-The generated workload uses random account selection and amounts, so separate runs are not deterministic replays. Actual performance comparisons still need to be executed; implementing the simulator does not constitute benchmark results.
+The generated workload uses random account selection and amounts, so separate runs are not deterministic replays. Day 11 benchmarking has been completed for 1, 5, 10, and 20 worker configurations. Results and analysis are documented in docs/performance-benchmark.md.
 
 For measurement runs, disable SQL statement logging and SQL formatting, and use identical settings for all worker configurations. Reset only dedicated simulator fixture balances between comparable runs; do not reset ordinary customer balances.
 
@@ -805,6 +805,30 @@ For measurement runs, disable SQL statement logging and SQL formatting, and use 
 - Classifies successful, business-rejected, processing-failed, executor-rejected, and exceptional outcomes.
 - Reports duration, TPS, average latency, minimum/maximum latency, p95, and p99.
 
+
+#### Day 11: Performance Benchmarking and Retry Policy
+
+**Optimistic-Locking Retry Policy**
+- Implemented configurable fixed-delay retries for optimistic-locking failures in `IdempotencyCoordinator`.
+- Configured a maximum of 3 attempts.
+- Configured the application default retry delay to 25 ms.
+- Preserved the existing transaction boundary so each retry executes through a separate transactional processor invocation.
+- Preserved optimistic locking using JPA `@Version`.
+- Retained idempotency conflict resolution for concurrent requests.
+
+**Performance Benchmarking**
+- Executed transaction simulator benchmarks using 50,000 transaction requests per worker configuration.
+- Compared executor configurations using 1, 5, 10, and 20 workers.
+- Kept queue capacity at 100 and maximum in-flight requests at 100.
+- Measured execution duration, throughput, average latency, p95 latency, p99 latency, and transaction outcome distribution.
+- Recorded benchmark results and analysis in `docs/performance-benchmark.md`.
+
+**Retry Policy Evaluation**
+- Evaluated an exponential-backoff retry experiment.
+- Compared its measured performance against the fixed-delay baseline.
+- Retained fixed-delay retries based on the observed benchmark results.
+- Deferred further retry-policy optimization until the complete application is running.
+
 ### Development Progress
 
 | Day | Focus | Status |
@@ -819,7 +843,8 @@ For measurement runs, disable SQL statement logging and SQL formatting, and use 
 | Day 8 | Idempotency and Duplicate Transaction Prevention | Completed |
 | Day 9 | Optimistic Locking and Concurrency Control | Completed |
 | Day 10 | Transaction Simulator and Workload Generation | Completed |
+| Day 11 | Performance Benchmarking and Optimistic-Locking Retry Policy | Completed |
 
 ### Next Phase
 
-**Day 11**
+**Day 12**

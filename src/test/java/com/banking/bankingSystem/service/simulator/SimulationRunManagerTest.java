@@ -3,6 +3,7 @@ package com.banking.bankingSystem.service.simulator;
 import com.banking.bankingSystem.config.SimulatorProperties;
 import com.banking.bankingSystem.entity.SimulationRun;
 import com.banking.bankingSystem.repository.SimulationRunRepository;
+import com.banking.bankingSystem.service.simulator.model.SimulationExecutorConfiguration;
 import com.banking.bankingSystem.service.simulator.model.SimulationReport;
 import com.banking.bankingSystem.service.simulator.model.SimulationRunSnapshot;
 import com.banking.bankingSystem.service.simulator.model.SimulationRunStatus;
@@ -19,9 +20,12 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -45,6 +49,9 @@ class SimulationRunManagerTest {
     @Mock
     private SimulatorFixtureService simulatorFixtureService;
 
+    @Mock
+    private ThreadPoolExecutor transactionExecutor;
+
     private final Map<String, SimulationRun> storedRuns =
             new ConcurrentHashMap<>();
 
@@ -60,6 +67,14 @@ class SimulationRunManagerTest {
 
         lenient().when(simulatorProperties.isEnabled()).thenReturn(true);
         lenient().when(simulatorProperties.getTotalTransactions()).thenReturn(100);
+        lenient().when(simulatorProperties.getMaxInFlight()).thenReturn(100);
+
+        lenient().when(transactionExecutor.getCorePoolSize()).thenReturn(5);
+        lenient().when(transactionExecutor.getMaximumPoolSize()).thenReturn(5);
+        lenient().when(transactionExecutor.getQueue())
+                .thenReturn(new ArrayBlockingQueue<>(100));
+        lenient().when(transactionExecutor.getKeepAliveTime(TimeUnit.SECONDS))
+                .thenReturn(60L);
 
         lenient().when(simulationRunRepository.save(any(SimulationRun.class)))
                 .thenAnswer(invocation -> {
@@ -83,7 +98,9 @@ class SimulationRunManagerTest {
                 simulatorProperties,
                 simulationRunRepository,
                 controlledExecutor,
-                simulatorFixtureService
+                simulatorFixtureService,
+                transactionExecutor,
+                100
         );
     }
 
@@ -96,12 +113,10 @@ class SimulationRunManagerTest {
         SimulationRunSnapshot queuedRun =
                 simulationRunManager.startRun();
 
-        assertEquals(
-                SimulationRunStatus.QUEUED,
-                queuedRun.status()
-        );
-
+        assertEquals(SimulationRunStatus.QUEUED, queuedRun.status());
         assertNotNull(storedRuns.get(queuedRun.runId()));
+
+        assertExecutorConfiguration(queuedRun.executorConfiguration());
 
         executeQueuedTask();
 
@@ -109,19 +124,13 @@ class SimulationRunManagerTest {
                 simulationRunManager.getRun(queuedRun.runId())
                         .orElseThrow();
 
-        assertEquals(
-                SimulationRunStatus.COMPLETED,
-                completedRun.status()
-        );
-
+        assertEquals(SimulationRunStatus.COMPLETED, completedRun.status());
         assertEquals(100, completedRun.requestedTransactions());
-
         assertNotNull(completedRun.report());
 
-        assertEquals(
-                100L,
-                completedRun.report().totalTransactions()
-        );
+        assertEquals(100L, completedRun.report().totalTransactions());
+
+        assertExecutorConfiguration(completedRun.executorConfiguration());
     }
 
     @Test
@@ -135,10 +144,7 @@ class SimulationRunManagerTest {
         SimulationRunSnapshot queuedRun =
                 simulationRunManager.startRun();
 
-        assertEquals(
-                SimulationRunStatus.QUEUED,
-                queuedRun.status()
-        );
+        assertEquals(SimulationRunStatus.QUEUED, queuedRun.status());
 
         executeQueuedTask();
 
@@ -146,10 +152,7 @@ class SimulationRunManagerTest {
                 simulationRunManager.getRun(queuedRun.runId())
                         .orElseThrow();
 
-        assertEquals(
-                SimulationRunStatus.FAILED,
-                failedRun.status()
-        );
+        assertEquals(SimulationRunStatus.FAILED, failedRun.status());
 
         assertEquals(
                 "Simulation execution failed.",
@@ -162,6 +165,8 @@ class SimulationRunManagerTest {
         assertFalse(
                 failedRun.completedAt().isBefore(failedRun.startedAt())
         );
+
+        assertExecutorConfiguration(failedRun.executorConfiguration());
     }
 
     @Test
@@ -188,6 +193,10 @@ class SimulationRunManagerTest {
         assertEquals(
                 SimulationRunStatus.COMPLETED,
                 result.orElseThrow().status()
+        );
+
+        assertExecutorConfiguration(
+                result.orElseThrow().executorConfiguration()
         );
     }
 
@@ -248,20 +257,21 @@ class SimulationRunManagerTest {
                 simulatorProperties,
                 simulationRunRepository,
                 rejectingExecutor,
-                simulatorFixtureService
+                simulatorFixtureService,
+                transactionExecutor,
+                100
         );
 
         SimulationRunSnapshot failedRun =
                 simulationRunManager.startRun();
 
-        assertEquals(
-                SimulationRunStatus.FAILED,
-                failedRun.status()
-        );
+        assertEquals(SimulationRunStatus.FAILED, failedRun.status());
 
         assertEquals(100, failedRun.requestedTransactions());
         assertNotNull(failedRun.completedAt());
         assertTrue(failedRun.errorMessage().contains("Executor queue is full."));
+
+        assertExecutorConfiguration(failedRun.executorConfiguration());
 
         SimulationRun persistedRun = storedRuns.get(failedRun.runId());
 
@@ -286,16 +296,15 @@ class SimulationRunManagerTest {
                 simulatorProperties,
                 simulationRunRepository,
                 failingExecutor,
-                simulatorFixtureService
+                simulatorFixtureService,
+                transactionExecutor,
+                100
         );
 
         SimulationRunSnapshot failedRun =
                 simulationRunManager.startRun();
 
-        assertEquals(
-                SimulationRunStatus.FAILED,
-                failedRun.status()
-        );
+        assertEquals(SimulationRunStatus.FAILED, failedRun.status());
 
         assertEquals(
                 "Executor initialization failed.",
@@ -303,6 +312,8 @@ class SimulationRunManagerTest {
         );
 
         assertNotNull(failedRun.completedAt());
+
+        assertExecutorConfiguration(failedRun.executorConfiguration());
 
         assertEquals(
                 SimulationRunStatus.FAILED,
@@ -330,10 +341,7 @@ class SimulationRunManagerTest {
         SimulationRunSnapshot queuedRun =
                 simulationRunManager.startRun();
 
-        assertEquals(
-                SimulationRunStatus.QUEUED,
-                queuedRun.status()
-        );
+        assertEquals(SimulationRunStatus.QUEUED, queuedRun.status());
 
         assertEquals(1, queuedTasks.size());
     }
@@ -353,7 +361,7 @@ class SimulationRunManagerTest {
 
                     if (!allowResetToFinish.await(
                             5,
-                            java.util.concurrent.TimeUnit.SECONDS
+                            TimeUnit.SECONDS
                     )) {
                         throw new IllegalStateException(
                                 "Reset test timed out."
@@ -373,7 +381,7 @@ class SimulationRunManagerTest {
             assertTrue(
                     resetStarted.await(
                             5,
-                            java.util.concurrent.TimeUnit.SECONDS
+                            TimeUnit.SECONDS
                     )
             );
 
@@ -388,6 +396,18 @@ class SimulationRunManagerTest {
         }
 
         assertFalse(resetThread.isAlive());
+    }
+
+    private void assertExecutorConfiguration(
+            SimulationExecutorConfiguration configuration
+    ) {
+        assertNotNull(configuration);
+
+        assertEquals(5, configuration.corePoolSize());
+        assertEquals(5, configuration.maxPoolSize());
+        assertEquals(100, configuration.queueCapacity());
+        assertEquals(60L, configuration.keepAliveSeconds());
+        assertEquals(100, configuration.maxInFlight());
     }
 
     private void executeQueuedTask() {

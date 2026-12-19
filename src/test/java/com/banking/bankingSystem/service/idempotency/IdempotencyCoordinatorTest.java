@@ -197,8 +197,9 @@ class IdempotencyCoordinatorTest {
                 .findWithTransactionByIdempotencyKey(key);
     }
 
+
     @Test
-    void optimisticLockConflictWithoutCommittedRecord_shouldPropagateException() {
+    void optimisticLockConflict_shouldRetryAndSucceedOnSecondAttempt() {
 
         OptimisticLockingFailureException lockException =
                 new OptimisticLockingFailureException(
@@ -212,11 +213,53 @@ class IdempotencyCoordinatorTest {
         )).thenReturn(hash);
 
         when(repository.findWithTransactionByIdempotencyKey(key))
+                .thenReturn(Optional.empty())
                 .thenReturn(Optional.empty());
 
         when(transactionProcessor.processDeposit(
                 key, hash, 1L, new BigDecimal("100.00")
-        )).thenThrow(lockException);
+        )).thenThrow(lockException)
+                .thenReturn(transaction);
+
+        Transaction result = coordinator.deposit(
+                key, 1L, new BigDecimal("100.00")
+        );
+
+        assertSame(transaction, result);
+
+        verify(transactionProcessor, times(2)).processDeposit(
+                key, hash, 1L, new BigDecimal("100.00")
+        );
+
+        verify(repository, times(2))
+                .findWithTransactionByIdempotencyKey(key);
+    }
+
+    @Test
+    void optimisticLockConflict_shouldPropagateAfterMaximumAttempts() {
+
+        OptimisticLockingFailureException lockException =
+                new OptimisticLockingFailureException(
+                        "Concurrent account update"
+                );
+
+        when(keyValidator.validate(key)).thenReturn(key);
+
+        when(requestHashService.hashDeposit(
+                1L, new BigDecimal("100.00")
+        )).thenReturn(hash);
+
+        when(repository.findWithTransactionByIdempotencyKey(key))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.empty());
+
+        when(transactionProcessor.processDeposit(
+                key, hash, 1L, new BigDecimal("100.00")
+        )).thenThrow(lockException)
+                .thenThrow(lockException)
+                .thenThrow(lockException);
 
         OptimisticLockingFailureException thrown = assertThrows(
                 OptimisticLockingFailureException.class,
@@ -227,8 +270,12 @@ class IdempotencyCoordinatorTest {
 
         assertSame(lockException, thrown);
 
-        verify(repository, times(2))
-                .findWithTransactionByIdempotencyKey("deposit-key-123");
+        verify(transactionProcessor, times(3)).processDeposit(
+                key, hash, 1L, new BigDecimal("100.00")
+        );
+
+        verify(repository, times(4))
+                .findWithTransactionByIdempotencyKey(key);
     }
 
     @Test

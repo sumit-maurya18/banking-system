@@ -1,6 +1,8 @@
+
 package com.banking.bankingSystem.repository;
 
 import com.banking.bankingSystem.entity.SimulationRun;
+import com.banking.bankingSystem.service.simulator.model.SimulationExecutorConfiguration;
 import com.banking.bankingSystem.service.simulator.model.SimulationReport;
 import com.banking.bankingSystem.service.simulator.model.SimulationRunSnapshot;
 import com.banking.bankingSystem.service.simulator.model.SimulationRunStatus;
@@ -30,10 +32,35 @@ class SimulationRunRepositoryTest {
     @Autowired
     private EntityManager entityManager;
 
+    private SimulationExecutorConfiguration createExecutorConfiguration() {
+        return new SimulationExecutorConfiguration(
+                5,
+                5,
+                100,
+                60L,
+                100
+        );
+    }
+
+    private void assertExecutorConfiguration(
+            SimulationExecutorConfiguration actual
+    ) {
+        assertNotNull(actual);
+
+        assertEquals(5, actual.corePoolSize());
+        assertEquals(5, actual.maxPoolSize());
+        assertEquals(100, actual.queueCapacity());
+        assertEquals(60L, actual.keepAliveSeconds());
+        assertEquals(100, actual.maxInFlight());
+    }
+
     @Test
     void shouldPersistAndRetrieveQueuedSimulationRun() {
 
         String runId = UUID.randomUUID().toString();
+
+        SimulationExecutorConfiguration configuration =
+                createExecutorConfiguration();
 
         SimulationRunSnapshot snapshot = new SimulationRunSnapshot(
                 runId,
@@ -42,7 +69,8 @@ class SimulationRunRepositoryTest {
                 null,
                 null,
                 null,
-                null
+                null,
+                configuration
         );
 
         SimulationRun savedRun =
@@ -68,7 +96,17 @@ class SimulationRunRepositoryTest {
                 retrievedRun.getStatus()
         );
 
-        assertEquals(50000, retrievedRun.toSnapshot().requestedTransactions());
+        SimulationRunSnapshot retrievedSnapshot =
+                retrievedRun.toSnapshot();
+
+        assertEquals(
+                50000,
+                retrievedSnapshot.requestedTransactions()
+        );
+
+        assertExecutorConfiguration(
+                retrievedSnapshot.executorConfiguration()
+        );
 
         assertNotNull(retrievedRun.getCreatedAt());
     }
@@ -99,6 +137,9 @@ class SimulationRunRepositoryTest {
                 20.0
         );
 
+        SimulationExecutorConfiguration configuration =
+                createExecutorConfiguration();
+
         SimulationRunSnapshot snapshot = new SimulationRunSnapshot(
                 runId,
                 SimulationRunStatus.COMPLETED,
@@ -106,7 +147,8 @@ class SimulationRunRepositoryTest {
                 startedAt,
                 completedAt,
                 report,
-                null
+                null,
+                configuration
         );
 
         simulationRunRepository.saveAndFlush(
@@ -128,6 +170,10 @@ class SimulationRunRepositoryTest {
         );
 
         assertNotNull(retrievedSnapshot.report());
+
+        assertExecutorConfiguration(
+                retrievedSnapshot.executorConfiguration()
+        );
 
         SimulationReport retrievedReport =
                 retrievedSnapshot.report();
@@ -152,6 +198,9 @@ class SimulationRunRepositoryTest {
 
         String runId = UUID.randomUUID().toString();
 
+        SimulationExecutorConfiguration configuration =
+                createExecutorConfiguration();
+
         SimulationRun queuedRun = SimulationRun.fromSnapshot(
                 new SimulationRunSnapshot(
                         runId,
@@ -160,7 +209,8 @@ class SimulationRunRepositoryTest {
                         null,
                         null,
                         null,
-                        null
+                        null,
+                        configuration
                 )
         );
 
@@ -195,7 +245,8 @@ class SimulationRunRepositoryTest {
                         startedAt,
                         completedAt,
                         report,
-                        null
+                        null,
+                        configuration
                 )
         );
 
@@ -212,9 +263,16 @@ class SimulationRunRepositoryTest {
                 updatedRun.getStatus()
         );
 
+        SimulationRunSnapshot updatedSnapshot =
+                updatedRun.toSnapshot();
+
         assertEquals(
                 1000L,
-                updatedRun.toSnapshot().report().totalTransactions()
+                updatedSnapshot.report().totalTransactions()
+        );
+
+        assertExecutorConfiguration(
+                updatedSnapshot.executorConfiguration()
         );
     }
 
