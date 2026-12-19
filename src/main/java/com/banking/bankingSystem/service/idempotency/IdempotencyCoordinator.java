@@ -5,9 +5,10 @@ import com.banking.bankingSystem.entity.Transaction;
 import com.banking.bankingSystem.exceptions.IdempotencyKeyReuseException;
 import com.banking.bankingSystem.repository.IdempotencyRecordRepository;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.stereotype.Service;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 
@@ -18,6 +19,12 @@ public class IdempotencyCoordinator {
     private final IdempotencyKeyValidator keyValidator;
     private final RequestHashService requestHashService;
     private final IdempotentTransactionProcessor transactionProcessor;
+
+    @Value("${banking.transaction.retry.max-attempts:3}")
+    private int maxAttempts = 3;
+
+    @Value("${banking.transaction.retry.delay-ms:25}")
+    private long retryDelayMs = 25;
 
     public IdempotencyCoordinator(
             IdempotencyRecordRepository idempotencyRecordRepository,
@@ -36,7 +43,6 @@ public class IdempotencyCoordinator {
             Long accountId,
             BigDecimal amount
     ) {
-
         String key = keyValidator.validate(idempotencyKey);
         String hash = requestHashService.hashDeposit(accountId, amount);
 
@@ -52,7 +58,6 @@ public class IdempotencyCoordinator {
             Long accountId,
             BigDecimal amount
     ) {
-
         String key = keyValidator.validate(idempotencyKey);
         String hash = requestHashService.hashWithdrawal(accountId, amount);
 
@@ -69,7 +74,6 @@ public class IdempotencyCoordinator {
             Long destinationAccountId,
             BigDecimal amount
     ) {
-
         String key = keyValidator.validate(idempotencyKey);
         String hash = requestHashService.hashTransfer(
                 sourceAccountId,
@@ -93,45 +97,93 @@ public class IdempotencyCoordinator {
             String requestHash,
             TransactionOperation operation
     ) {
+        if (maxAttempts < 1) {
+            throw new IllegalStateException(
+                    "Optimistic lock retry max-attempts must be at least 1."
+            );
+        }
 
-        // First check: an earlier request may already have completed.
+        if (retryDelayMs < 0) {
+            throw new IllegalStateException(
+                    "Optimistic lock retry delay-ms cannot be negative."
+            );
+        }
+
+        // Return an already completed request without processing it again.
         IdempotencyRecord existingRecord = findExistingRecord(key);
 
         if (existingRecord != null) {
             return resolveExistingRecord(existingRecord, requestHash);
         }
 
-        try {
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
 
-            // The processor owns the database transaction.
-            return operation.execute();
+            try {
+                // Each invocation starts a fresh transaction in the processor.
+                return operation.execute();
 
-        } catch (DataIntegrityViolationException |
-                 OptimisticLockingFailureException exception) {
+            } catch (OptimisticLockingFailureException exception) {
 
-            /*
-             * The processor transaction has rolled back before control
-             * reaches this catch block.
-             *
-             * A concurrent request may have committed the same key.
-             * Retrieve that committed result using a fresh repository call.
-             */
+                /*
+                 * The failed processor transaction has rolled back.
+                 * Check whether another request committed this idempotency key.
+                 */
+                IdempotencyRecord concurrentRecord = findExistingRecord(key);
 
-            IdempotencyRecord concurrentRecord = findExistingRecord(key);
+                if (concurrentRecord != null) {
+                    return resolveExistingRecord(
+                            concurrentRecord,
+                            requestHash
+                    );
+                }
 
-            if (concurrentRecord == null) {
-                throw exception;
+                // No committed request exists. Retry only if attempts remain.
+                if (attempt == maxAttempts) {
+                    throw exception;
+                }
+
+                waitBeforeRetry(exception);
+
+            } catch (DataIntegrityViolationException exception) {
+
+                /*
+                 * Preserve duplicate-idempotency-key handling.
+                 * Unrelated integrity failures must propagate without retry.
+                 */
+                IdempotencyRecord concurrentRecord = findExistingRecord(key);
+
+                if (concurrentRecord == null) {
+                    throw exception;
+                }
+
+                return resolveExistingRecord(
+                        concurrentRecord,
+                        requestHash
+                );
             }
+        }
 
-            return resolveExistingRecord(
-                    concurrentRecord,
-                    requestHash
-            );
+        throw new IllegalStateException(
+                "Transaction processing exited unexpectedly."
+        );
+    }
+
+    private void waitBeforeRetry(
+            OptimisticLockingFailureException originalException
+    ) {
+        if (retryDelayMs == 0) {
+            return;
+        }
+
+        try {
+            Thread.sleep(retryDelayMs);
+        } catch (InterruptedException interruptedException) {
+            Thread.currentThread().interrupt();
+            throw originalException;
         }
     }
 
     private IdempotencyRecord findExistingRecord(String key) {
-
         return idempotencyRecordRepository
                 .findWithTransactionByIdempotencyKey(key)
                 .orElse(null);
@@ -141,9 +193,7 @@ public class IdempotencyCoordinator {
             IdempotencyRecord record,
             String requestHash
     ) {
-
         if (!record.getRequestHash().equals(requestHash)) {
-
             throw new IdempotencyKeyReuseException(
                     "This idempotency key has already been used "
                             + "with a different transaction request."
