@@ -373,6 +373,18 @@ CREATE TABLE simulation_runs (
 
                                  error_message VARCHAR(2000),
 
+     -- Executor configuration captured for reproducible benchmarking
+
+                                 core_pool_size INTEGER,
+
+                                 max_pool_size INTEGER,
+
+                                 queue_capacity INTEGER,
+
+                                 keep_alive_seconds BIGINT,
+
+                                 max_in_flight INTEGER,
+
     -- Transaction execution counters
 
                                  total_transactions BIGINT,

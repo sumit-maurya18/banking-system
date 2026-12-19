@@ -1,3 +1,4 @@
+
 package com.banking.bankingSystem.controller;
 
 import com.banking.bankingSystem.security.config.SecurityConfig;
@@ -48,6 +49,7 @@ class SimulationAdminControllerTest {
                 "run-123",
                 SimulationRunStatus.QUEUED,
                 50000,
+                null,
                 null,
                 null,
                 null,
@@ -126,6 +128,7 @@ class SimulationAdminControllerTest {
                 "run-123",
                 SimulationRunStatus.COMPLETED,
                 50000,
+                null,
                 null,
                 null,
                 null,

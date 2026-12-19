@@ -1,5 +1,6 @@
 package com.banking.bankingSystem.entity;
 
+import com.banking.bankingSystem.service.simulator.model.SimulationExecutorConfiguration;
 import com.banking.bankingSystem.service.simulator.model.SimulationReport;
 import com.banking.bankingSystem.service.simulator.model.SimulationRunSnapshot;
 import com.banking.bankingSystem.service.simulator.model.SimulationRunStatus;
@@ -38,6 +39,23 @@ public class SimulationRun {
     @Column(name = "error_message", length = 2000)
     private String errorMessage;
 
+    // Executor configuration captured for this simulation run
+    @Column(name = "core_pool_size")
+    private Integer corePoolSize;
+
+    @Column(name = "max_pool_size")
+    private Integer maxPoolSize;
+
+    @Column(name = "queue_capacity")
+    private Integer queueCapacity;
+
+    @Column(name = "keep_alive_seconds")
+    private Long keepAliveSeconds;
+
+    @Column(name = "max_in_flight")
+    private Integer maxInFlight;
+
+    // Simulation report metrics
     @Column(name = "total_transactions")
     private Long totalTransactions;
 
@@ -97,6 +115,21 @@ public class SimulationRun {
         this.completedAt = snapshot.completedAt();
         this.errorMessage = snapshot.errorMessage();
 
+        // Persist executor configuration independently of report metrics.
+        // This preserves configuration even for queued or failed runs.
+        SimulationExecutorConfiguration configuration =
+                snapshot.executorConfiguration();
+
+        if (configuration == null) {
+            clearExecutorConfiguration();
+        } else {
+            this.corePoolSize = configuration.corePoolSize();
+            this.maxPoolSize = configuration.maxPoolSize();
+            this.queueCapacity = configuration.queueCapacity();
+            this.keepAliveSeconds = configuration.keepAliveSeconds();
+            this.maxInFlight = configuration.maxInFlight();
+        }
+
         SimulationReport report = snapshot.report();
 
         if (report == null) {
@@ -106,9 +139,12 @@ public class SimulationRun {
 
         this.totalTransactions = report.totalTransactions();
         this.successfulTransactions = report.successfulTransactions();
-        this.businessRejectedTransactions = report.businessRejectedTransactions();
-        this.processingFailedTransactions = report.processingFailedTransactions();
-        this.executorRejectedTransactions = report.executorRejectedTransactions();
+        this.businessRejectedTransactions =
+                report.businessRejectedTransactions();
+        this.processingFailedTransactions =
+                report.processingFailedTransactions();
+        this.executorRejectedTransactions =
+                report.executorRejectedTransactions();
         this.exceptionalTransactions = report.exceptionalTransactions();
         this.totalDurationMillis = report.totalDurationMillis();
         this.transactionsPerSecond = report.transactionsPerSecond();
@@ -117,6 +153,14 @@ public class SimulationRun {
         this.maximumLatencyMillis = report.maximumLatencyMillis();
         this.p95LatencyMillis = report.p95LatencyMillis();
         this.p99LatencyMillis = report.p99LatencyMillis();
+    }
+
+    private void clearExecutorConfiguration() {
+        this.corePoolSize = null;
+        this.maxPoolSize = null;
+        this.queueCapacity = null;
+        this.keepAliveSeconds = null;
+        this.maxInFlight = null;
     }
 
     private void clearReportMetrics() {
@@ -158,6 +202,24 @@ public class SimulationRun {
             );
         }
 
+        SimulationExecutorConfiguration configuration = null;
+
+        // Null values are supported for historical database rows.
+        if (corePoolSize != null
+                && maxPoolSize != null
+                && queueCapacity != null
+                && keepAliveSeconds != null
+                && maxInFlight != null) {
+
+            configuration = new SimulationExecutorConfiguration(
+                    corePoolSize,
+                    maxPoolSize,
+                    queueCapacity,
+                    keepAliveSeconds,
+                    maxInFlight
+            );
+        }
+
         return new SimulationRunSnapshot(
                 runId,
                 status,
@@ -165,7 +227,8 @@ public class SimulationRun {
                 startedAt,
                 completedAt,
                 report,
-                errorMessage
+                errorMessage,
+                configuration
         );
     }
 

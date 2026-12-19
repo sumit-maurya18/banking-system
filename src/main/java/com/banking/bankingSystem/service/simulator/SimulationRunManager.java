@@ -1,14 +1,14 @@
-
 package com.banking.bankingSystem.service.simulator;
 
 import com.banking.bankingSystem.config.SimulatorProperties;
 import com.banking.bankingSystem.entity.SimulationRun;
 import com.banking.bankingSystem.repository.SimulationRunRepository;
+import com.banking.bankingSystem.service.simulator.model.SimulationExecutorConfiguration;
 import com.banking.bankingSystem.service.simulator.model.SimulationReport;
 import com.banking.bankingSystem.service.simulator.model.SimulationRunSnapshot;
 import com.banking.bankingSystem.service.simulator.model.SimulationRunStatus;
-
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -16,6 +16,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Service
@@ -26,6 +28,8 @@ public class SimulationRunManager {
     private final SimulationRunRepository simulationRunRepository;
     private final Executor simulationRunnerExecutor;
     private final SimulatorFixtureService simulatorFixtureService;
+    private final ThreadPoolExecutor transactionExecutor;
+    private final int transactionQueueCapacity;
 
     /*
      * Shared execution guard.
@@ -39,13 +43,19 @@ public class SimulationRunManager {
             SimulationRunRepository simulationRunRepository,
             @Qualifier("simulationRunnerExecutor")
             Executor simulationRunnerExecutor,
-            SimulatorFixtureService simulatorFixtureService) {
+            SimulatorFixtureService simulatorFixtureService,
+            @Qualifier("transactionExecutor")
+            ThreadPoolExecutor transactionExecutor,
+            @Value("${banking.transaction.executor.queue-capacity:100}")
+            int transactionQueueCapacity) {
 
         this.simulationService = simulationService;
         this.simulatorProperties = simulatorProperties;
         this.simulationRunRepository = simulationRunRepository;
         this.simulationRunnerExecutor = simulationRunnerExecutor;
         this.simulatorFixtureService = simulatorFixtureService;
+        this.transactionExecutor = transactionExecutor;
+        this.transactionQueueCapacity = transactionQueueCapacity;
     }
 
     /**
@@ -71,6 +81,9 @@ public class SimulationRunManager {
             int requestedTransactions =
                     simulatorProperties.getTotalTransactions();
 
+            SimulationExecutorConfiguration executorConfiguration =
+                    getExecutorConfiguration();
+
             SimulationRunSnapshot queuedRun = new SimulationRunSnapshot(
                     runId,
                     SimulationRunStatus.QUEUED,
@@ -78,7 +91,8 @@ public class SimulationRunManager {
                     null,
                     null,
                     null,
-                    null
+                    null,
+                    executorConfiguration
             );
 
             // Persist the run before submitting asynchronous execution.
@@ -88,7 +102,11 @@ public class SimulationRunManager {
 
             try {
                 simulationRunnerExecutor.execute(
-                        () -> executeRun(runId, requestedTransactions)
+                        () -> executeRun(
+                                runId,
+                                requestedTransactions,
+                                executorConfiguration
+                        )
                 );
 
             } catch (RuntimeException submissionException) {
@@ -107,7 +125,8 @@ public class SimulationRunManager {
                                 null,
                                 Instant.now(),
                                 null,
-                                failureMessage
+                                failureMessage,
+                                executorConfiguration
                         );
 
                 try {
@@ -157,7 +176,8 @@ public class SimulationRunManager {
      */
     private void executeRun(
             String runId,
-            int requestedTransactions) {
+            int requestedTransactions,
+            SimulationExecutorConfiguration executorConfiguration) {
 
         Instant startedAt = null;
 
@@ -172,7 +192,8 @@ public class SimulationRunManager {
                             startedAt,
                             null,
                             null,
-                            null
+                            null,
+                            executorConfiguration
                     );
 
             saveSnapshot(runningRun);
@@ -188,7 +209,8 @@ public class SimulationRunManager {
                             startedAt,
                             Instant.now(),
                             report,
-                            null
+                            null,
+                            executorConfiguration
                     );
 
             saveSnapshot(completedRun);
@@ -203,7 +225,8 @@ public class SimulationRunManager {
                             startedAt,
                             Instant.now(),
                             null,
-                            getFailureMessage(exception)
+                            getFailureMessage(exception),
+                            executorConfiguration
                     );
 
             saveSnapshot(failedRun);
@@ -212,6 +235,20 @@ public class SimulationRunManager {
             // Always release the execution slot.
             simulationRunning.set(false);
         }
+    }
+
+    /**
+     * Captures the actual production transaction executor configuration.
+     */
+    private SimulationExecutorConfiguration getExecutorConfiguration() {
+
+        return new SimulationExecutorConfiguration(
+                transactionExecutor.getCorePoolSize(),
+                transactionExecutor.getMaximumPoolSize(),
+                transactionQueueCapacity,
+                transactionExecutor.getKeepAliveTime(TimeUnit.SECONDS),
+                simulatorProperties.getMaxInFlight()
+        );
     }
 
     private String getFailureMessage(Throwable exception) {

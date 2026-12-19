@@ -1,0 +1,807 @@
+﻿diff --git a/src/main/java/com/banking/bankingSystem/entity/SimulationRun.java b/src/main/java/com/banking/bankingSystem/entity/SimulationRun.java
+index e129e48..d94998f 100644
+--- a/src/main/java/com/banking/bankingSystem/entity/SimulationRun.java
++++ b/src/main/java/com/banking/bankingSystem/entity/SimulationRun.java
+@@ -1,5 +1,6 @@
+ package com.banking.bankingSystem.entity;
+ 
++import com.banking.bankingSystem.service.simulator.model.SimulationExecutorConfiguration;
+ import com.banking.bankingSystem.service.simulator.model.SimulationReport;
+ import com.banking.bankingSystem.service.simulator.model.SimulationRunSnapshot;
+ import com.banking.bankingSystem.service.simulator.model.SimulationRunStatus;
+@@ -38,6 +39,23 @@ public class SimulationRun {
+     @Column(name = "error_message", length = 2000)
+     private String errorMessage;
+ 
++    // Executor configuration captured for this simulation run
++    @Column(name = "core_pool_size")
++    private Integer corePoolSize;
++
++    @Column(name = "max_pool_size")
++    private Integer maxPoolSize;
++
++    @Column(name = "queue_capacity")
++    private Integer queueCapacity;
++
++    @Column(name = "keep_alive_seconds")
++    private Long keepAliveSeconds;
++
++    @Column(name = "max_in_flight")
++    private Integer maxInFlight;
++
++    // Simulation report metrics
+     @Column(name = "total_transactions")
+     private Long totalTransactions;
+ 
+@@ -97,6 +115,21 @@ public class SimulationRun {
+         this.completedAt = snapshot.completedAt();
+         this.errorMessage = snapshot.errorMessage();
+ 
++        // Persist executor configuration independently of report metrics.
++        // This preserves configuration even for queued or failed runs.
++        SimulationExecutorConfiguration configuration =
++                snapshot.executorConfiguration();
++
++        if (configuration == null) {
++            clearExecutorConfiguration();
++        } else {
++            this.corePoolSize = configuration.corePoolSize();
++            this.maxPoolSize = configuration.maxPoolSize();
++            this.queueCapacity = configuration.queueCapacity();
++            this.keepAliveSeconds = configuration.keepAliveSeconds();
++            this.maxInFlight = configuration.maxInFlight();
++        }
++
+         SimulationReport report = snapshot.report();
+ 
+         if (report == null) {
+@@ -106,9 +139,12 @@ public class SimulationRun {
+ 
+         this.totalTransactions = report.totalTransactions();
+         this.successfulTransactions = report.successfulTransactions();
+-        this.businessRejectedTransactions = report.businessRejectedTransactions();
+-        this.processingFailedTransactions = report.processingFailedTransactions();
+-        this.executorRejectedTransactions = report.executorRejectedTransactions();
++        this.businessRejectedTransactions =
++                report.businessRejectedTransactions();
++        this.processingFailedTransactions =
++                report.processingFailedTransactions();
++        this.executorRejectedTransactions =
++                report.executorRejectedTransactions();
+         this.exceptionalTransactions = report.exceptionalTransactions();
+         this.totalDurationMillis = report.totalDurationMillis();
+         this.transactionsPerSecond = report.transactionsPerSecond();
+@@ -119,6 +155,14 @@ public class SimulationRun {
+         this.p99LatencyMillis = report.p99LatencyMillis();
+     }
+ 
++    private void clearExecutorConfiguration() {
++        this.corePoolSize = null;
++        this.maxPoolSize = null;
++        this.queueCapacity = null;
++        this.keepAliveSeconds = null;
++        this.maxInFlight = null;
++    }
++
+     private void clearReportMetrics() {
+         this.totalTransactions = null;
+         this.successfulTransactions = null;
+@@ -158,6 +202,24 @@ public class SimulationRun {
+             );
+         }
+ 
++        SimulationExecutorConfiguration configuration = null;
++
++        // Null values are supported for historical database rows.
++        if (corePoolSize != null
++                && maxPoolSize != null
++                && queueCapacity != null
++                && keepAliveSeconds != null
++                && maxInFlight != null) {
++
++            configuration = new SimulationExecutorConfiguration(
++                    corePoolSize,
++                    maxPoolSize,
++                    queueCapacity,
++                    keepAliveSeconds,
++                    maxInFlight
++            );
++        }
++
+         return new SimulationRunSnapshot(
+                 runId,
+                 status,
+@@ -165,7 +227,8 @@ public class SimulationRun {
+                 startedAt,
+                 completedAt,
+                 report,
+-                errorMessage
++                errorMessage,
++                configuration
+         );
+     }
+ 
+diff --git a/src/main/java/com/banking/bankingSystem/service/simulator/SimulationRunManager.java b/src/main/java/com/banking/bankingSystem/service/simulator/SimulationRunManager.java
+index 0d52e1e..9f57184 100644
+--- a/src/main/java/com/banking/bankingSystem/service/simulator/SimulationRunManager.java
++++ b/src/main/java/com/banking/bankingSystem/service/simulator/SimulationRunManager.java
+@@ -1,9 +1,9 @@
+-
+ package com.banking.bankingSystem.service.simulator;
+ 
+ import com.banking.bankingSystem.config.SimulatorProperties;
+ import com.banking.bankingSystem.entity.SimulationRun;
+ import com.banking.bankingSystem.repository.SimulationRunRepository;
++import com.banking.bankingSystem.service.simulator.model.SimulationExecutorConfiguration;
+ import com.banking.bankingSystem.service.simulator.model.SimulationReport;
+ import com.banking.bankingSystem.service.simulator.model.SimulationRunSnapshot;
+ import com.banking.bankingSystem.service.simulator.model.SimulationRunStatus;
+@@ -16,6 +16,8 @@ import java.util.Optional;
+ import java.util.UUID;
+ import java.util.concurrent.Executor;
+ import java.util.concurrent.RejectedExecutionException;
++import java.util.concurrent.ThreadPoolExecutor;
++import java.util.concurrent.TimeUnit;
+ import java.util.concurrent.atomic.AtomicBoolean;
+ 
+ @Service
+@@ -26,6 +28,7 @@ public class SimulationRunManager {
+     private final SimulationRunRepository simulationRunRepository;
+     private final Executor simulationRunnerExecutor;
+     private final SimulatorFixtureService simulatorFixtureService;
++    private final ThreadPoolExecutor transactionExecutor;
+ 
+     /*
+      * Shared execution guard.
+@@ -39,13 +42,16 @@ public class SimulationRunManager {
+             SimulationRunRepository simulationRunRepository,
+             @Qualifier("simulationRunnerExecutor")
+             Executor simulationRunnerExecutor,
+-            SimulatorFixtureService simulatorFixtureService) {
++            SimulatorFixtureService simulatorFixtureService,
++            @Qualifier("transactionExecutor")
++            ThreadPoolExecutor transactionExecutor) {
+ 
+         this.simulationService = simulationService;
+         this.simulatorProperties = simulatorProperties;
+         this.simulationRunRepository = simulationRunRepository;
+         this.simulationRunnerExecutor = simulationRunnerExecutor;
+         this.simulatorFixtureService = simulatorFixtureService;
++        this.transactionExecutor = transactionExecutor;
+     }
+ 
+     /**
+@@ -71,6 +77,9 @@ public class SimulationRunManager {
+             int requestedTransactions =
+                     simulatorProperties.getTotalTransactions();
+ 
++            SimulationExecutorConfiguration executorConfiguration =
++                    getExecutorConfiguration();
++
+             SimulationRunSnapshot queuedRun = new SimulationRunSnapshot(
+                     runId,
+                     SimulationRunStatus.QUEUED,
+@@ -78,7 +87,8 @@ public class SimulationRunManager {
+                     null,
+                     null,
+                     null,
+-                    null
++                    null,
++                    executorConfiguration
+             );
+ 
+             // Persist the run before submitting asynchronous execution.
+@@ -88,7 +98,11 @@ public class SimulationRunManager {
+ 
+             try {
+                 simulationRunnerExecutor.execute(
+-                        () -> executeRun(runId, requestedTransactions)
++                        () -> executeRun(
++                                runId,
++                                requestedTransactions,
++                                executorConfiguration
++                        )
+                 );
+ 
+             } catch (RuntimeException submissionException) {
+@@ -107,7 +121,8 @@ public class SimulationRunManager {
+                                 null,
+                                 Instant.now(),
+                                 null,
+-                                failureMessage
++                                failureMessage,
++                                executorConfiguration
+                         );
+ 
+                 try {
+@@ -157,7 +172,8 @@ public class SimulationRunManager {
+      */
+     private void executeRun(
+             String runId,
+-            int requestedTransactions) {
++            int requestedTransactions,
++            SimulationExecutorConfiguration executorConfiguration) {
+ 
+         Instant startedAt = null;
+ 
+@@ -172,7 +188,8 @@ public class SimulationRunManager {
+                             startedAt,
+                             null,
+                             null,
+-                            null
++                            null,
++                            executorConfiguration
+                     );
+ 
+             saveSnapshot(runningRun);
+@@ -188,7 +205,8 @@ public class SimulationRunManager {
+                             startedAt,
+                             Instant.now(),
+                             report,
+-                            null
++                            null,
++                            executorConfiguration
+                     );
+ 
+             saveSnapshot(completedRun);
+@@ -203,7 +221,8 @@ public class SimulationRunManager {
+                             startedAt,
+                             Instant.now(),
+                             null,
+-                            getFailureMessage(exception)
++                            getFailureMessage(exception),
++                            executorConfiguration
+                     );
+ 
+             saveSnapshot(failedRun);
+@@ -214,6 +233,24 @@ public class SimulationRunManager {
+         }
+     }
+ 
++    /**
++     * Captures the actual production transaction executor configuration.
++     */
++    private SimulationExecutorConfiguration getExecutorConfiguration() {
++
++        int queueCapacity =
++                transactionExecutor.getQueue().size()
++                        + transactionExecutor.getQueue().remainingCapacity();
++
++        return new SimulationExecutorConfiguration(
++                transactionExecutor.getCorePoolSize(),
++                transactionExecutor.getMaximumPoolSize(),
++                queueCapacity,
++                transactionExecutor.getKeepAliveTime(TimeUnit.SECONDS),
++                simulatorProperties.getMaxInFlight()
++        );
++    }
++
+     private String getFailureMessage(Throwable exception) {
+ 
+         return exception.getMessage() != null
+diff --git a/src/main/java/com/banking/bankingSystem/service/simulator/model/SimulationExecutorConfiguration.java b/src/main/java/com/banking/bankingSystem/service/simulator/model/SimulationExecutorConfiguration.java
+new file mode 100644
+index 0000000..5c70079
+--- /dev/null
++++ b/src/main/java/com/banking/bankingSystem/service/simulator/model/SimulationExecutorConfiguration.java
+@@ -0,0 +1,41 @@
++package com.banking.bankingSystem.service.simulator.model;
++
++public record SimulationExecutorConfiguration(
++        int corePoolSize,
++        int maxPoolSize,
++        int queueCapacity,
++        long keepAliveSeconds,
++        int maxInFlight
++) {
++    public SimulationExecutorConfiguration {
++        if (corePoolSize <= 0) {
++            throw new IllegalArgumentException(
++                    "Core pool size must be greater than zero"
++            );
++        }
++
++        if (maxPoolSize < corePoolSize) {
++            throw new IllegalArgumentException(
++                    "Maximum pool size cannot be less than core pool size"
++            );
++        }
++
++        if (queueCapacity <= 0) {
++            throw new IllegalArgumentException(
++                    "Queue capacity must be greater than zero"
++            );
++        }
++
++        if (keepAliveSeconds < 0) {
++            throw new IllegalArgumentException(
++                    "Keep alive seconds cannot be negative"
++            );
++        }
++
++        if (maxInFlight <= 0) {
++            throw new IllegalArgumentException(
++                    "Maximum in-flight transactions must be greater than zero"
++            );
++        }
++    }
++}
+\ No newline at end of file
+diff --git a/src/main/java/com/banking/bankingSystem/service/simulator/model/SimulationRunSnapshot.java b/src/main/java/com/banking/bankingSystem/service/simulator/model/SimulationRunSnapshot.java
+index d7a943d..21a712f 100644
+--- a/src/main/java/com/banking/bankingSystem/service/simulator/model/SimulationRunSnapshot.java
++++ b/src/main/java/com/banking/bankingSystem/service/simulator/model/SimulationRunSnapshot.java
+@@ -9,5 +9,7 @@ public record SimulationRunSnapshot(
+         Instant startedAt,
+         Instant completedAt,
+         SimulationReport report,
+-        String errorMessage
+-) {}
+\ No newline at end of file
++        String errorMessage,
++        SimulationExecutorConfiguration executorConfiguration
++) {
++}
+\ No newline at end of file
+diff --git a/src/main/resources/schema.sql b/src/main/resources/schema.sql
+index bddf922..60fd397 100644
+--- a/src/main/resources/schema.sql
++++ b/src/main/resources/schema.sql
+@@ -373,6 +373,18 @@ CREATE TABLE simulation_runs (
+ 
+                                  error_message VARCHAR(2000),
+ 
++     -- Executor configuration captured for reproducible benchmarking
++
++                                 core_pool_size INTEGER,
++
++                                 max_pool_size INTEGER,
++
++                                 queue_capacity INTEGER,
++
++                                 keep_alive_seconds BIGINT,
++
++                                 max_in_flight INTEGER,
++
+     -- Transaction execution counters
+ 
+                                  total_transactions BIGINT,
+diff --git a/src/test/java/com/banking/bankingSystem/controller/SimulationAdminControllerTest.java b/src/test/java/com/banking/bankingSystem/controller/SimulationAdminControllerTest.java
+index 4599911..4725336 100644
+--- a/src/test/java/com/banking/bankingSystem/controller/SimulationAdminControllerTest.java
++++ b/src/test/java/com/banking/bankingSystem/controller/SimulationAdminControllerTest.java
+@@ -1,3 +1,4 @@
++
+ package com.banking.bankingSystem.controller;
+ 
+ import com.banking.bankingSystem.security.config.SecurityConfig;
+@@ -51,6 +52,7 @@ class SimulationAdminControllerTest {
+                 null,
+                 null,
+                 null,
++                null,
+                 null
+         );
+ 
+@@ -129,6 +131,7 @@ class SimulationAdminControllerTest {
+                 null,
+                 null,
+                 null,
++                null,
+                 null
+         );
+ 
+diff --git a/src/test/java/com/banking/bankingSystem/repository/SimulationRunRepositoryTest.java b/src/test/java/com/banking/bankingSystem/repository/SimulationRunRepositoryTest.java
+index 5803bc1..63481ae 100644
+--- a/src/test/java/com/banking/bankingSystem/repository/SimulationRunRepositoryTest.java
++++ b/src/test/java/com/banking/bankingSystem/repository/SimulationRunRepositoryTest.java
+@@ -1,6 +1,8 @@
++
+ package com.banking.bankingSystem.repository;
+ 
+ import com.banking.bankingSystem.entity.SimulationRun;
++import com.banking.bankingSystem.service.simulator.model.SimulationExecutorConfiguration;
+ import com.banking.bankingSystem.service.simulator.model.SimulationReport;
+ import com.banking.bankingSystem.service.simulator.model.SimulationRunSnapshot;
+ import com.banking.bankingSystem.service.simulator.model.SimulationRunStatus;
+@@ -30,11 +32,36 @@ class SimulationRunRepositoryTest {
+     @Autowired
+     private EntityManager entityManager;
+ 
++    private SimulationExecutorConfiguration createExecutorConfiguration() {
++        return new SimulationExecutorConfiguration(
++                5,
++                5,
++                100,
++                60L,
++                100
++        );
++    }
++
++    private void assertExecutorConfiguration(
++            SimulationExecutorConfiguration actual
++    ) {
++        assertNotNull(actual);
++
++        assertEquals(5, actual.corePoolSize());
++        assertEquals(5, actual.maxPoolSize());
++        assertEquals(100, actual.queueCapacity());
++        assertEquals(60L, actual.keepAliveSeconds());
++        assertEquals(100, actual.maxInFlight());
++    }
++
+     @Test
+     void shouldPersistAndRetrieveQueuedSimulationRun() {
+ 
+         String runId = UUID.randomUUID().toString();
+ 
++        SimulationExecutorConfiguration configuration =
++                createExecutorConfiguration();
++
+         SimulationRunSnapshot snapshot = new SimulationRunSnapshot(
+                 runId,
+                 SimulationRunStatus.QUEUED,
+@@ -42,7 +69,8 @@ class SimulationRunRepositoryTest {
+                 null,
+                 null,
+                 null,
+-                null
++                null,
++                configuration
+         );
+ 
+         SimulationRun savedRun =
+@@ -68,7 +96,17 @@ class SimulationRunRepositoryTest {
+                 retrievedRun.getStatus()
+         );
+ 
+-        assertEquals(50000, retrievedRun.toSnapshot().requestedTransactions());
++        SimulationRunSnapshot retrievedSnapshot =
++                retrievedRun.toSnapshot();
++
++        assertEquals(
++                50000,
++                retrievedSnapshot.requestedTransactions()
++        );
++
++        assertExecutorConfiguration(
++                retrievedSnapshot.executorConfiguration()
++        );
+ 
+         assertNotNull(retrievedRun.getCreatedAt());
+     }
+@@ -99,6 +137,9 @@ class SimulationRunRepositoryTest {
+                 20.0
+         );
+ 
++        SimulationExecutorConfiguration configuration =
++                createExecutorConfiguration();
++
+         SimulationRunSnapshot snapshot = new SimulationRunSnapshot(
+                 runId,
+                 SimulationRunStatus.COMPLETED,
+@@ -106,7 +147,8 @@ class SimulationRunRepositoryTest {
+                 startedAt,
+                 completedAt,
+                 report,
+-                null
++                null,
++                configuration
+         );
+ 
+         simulationRunRepository.saveAndFlush(
+@@ -129,6 +171,10 @@ class SimulationRunRepositoryTest {
+ 
+         assertNotNull(retrievedSnapshot.report());
+ 
++        assertExecutorConfiguration(
++                retrievedSnapshot.executorConfiguration()
++        );
++
+         SimulationReport retrievedReport =
+                 retrievedSnapshot.report();
+ 
+@@ -152,6 +198,9 @@ class SimulationRunRepositoryTest {
+ 
+         String runId = UUID.randomUUID().toString();
+ 
++        SimulationExecutorConfiguration configuration =
++                createExecutorConfiguration();
++
+         SimulationRun queuedRun = SimulationRun.fromSnapshot(
+                 new SimulationRunSnapshot(
+                         runId,
+@@ -160,7 +209,8 @@ class SimulationRunRepositoryTest {
+                         null,
+                         null,
+                         null,
+-                        null
++                        null,
++                        configuration
+                 )
+         );
+ 
+@@ -195,7 +245,8 @@ class SimulationRunRepositoryTest {
+                         startedAt,
+                         completedAt,
+                         report,
+-                        null
++                        null,
++                        configuration
+                 )
+         );
+ 
+@@ -212,9 +263,16 @@ class SimulationRunRepositoryTest {
+                 updatedRun.getStatus()
+         );
+ 
++        SimulationRunSnapshot updatedSnapshot =
++                updatedRun.toSnapshot();
++
+         assertEquals(
+                 1000L,
+-                updatedRun.toSnapshot().report().totalTransactions()
++                updatedSnapshot.report().totalTransactions()
++        );
++
++        assertExecutorConfiguration(
++                updatedSnapshot.executorConfiguration()
+         );
+     }
+ 
+@@ -228,4 +286,4 @@ class SimulationRunRepositoryTest {
+ 
+         assertTrue(result.isEmpty());
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/src/test/java/com/banking/bankingSystem/service/simulator/SimulationRunManagerTest.java b/src/test/java/com/banking/bankingSystem/service/simulator/SimulationRunManagerTest.java
+index 5e3d95d..ceed4cb 100644
+--- a/src/test/java/com/banking/bankingSystem/service/simulator/SimulationRunManagerTest.java
++++ b/src/test/java/com/banking/bankingSystem/service/simulator/SimulationRunManagerTest.java
+@@ -3,6 +3,7 @@ package com.banking.bankingSystem.service.simulator;
+ import com.banking.bankingSystem.config.SimulatorProperties;
+ import com.banking.bankingSystem.entity.SimulationRun;
+ import com.banking.bankingSystem.repository.SimulationRunRepository;
++import com.banking.bankingSystem.service.simulator.model.SimulationExecutorConfiguration;
+ import com.banking.bankingSystem.service.simulator.model.SimulationReport;
+ import com.banking.bankingSystem.service.simulator.model.SimulationRunSnapshot;
+ import com.banking.bankingSystem.service.simulator.model.SimulationRunStatus;
+@@ -19,9 +20,12 @@ import java.util.ArrayDeque;
+ import java.util.Deque;
+ import java.util.Map;
+ import java.util.Optional;
++import java.util.concurrent.ArrayBlockingQueue;
+ import java.util.concurrent.ConcurrentHashMap;
+ import java.util.concurrent.Executor;
+ import java.util.concurrent.RejectedExecutionException;
++import java.util.concurrent.ThreadPoolExecutor;
++import java.util.concurrent.TimeUnit;
+ 
+ import static org.junit.jupiter.api.Assertions.*;
+ import static org.mockito.ArgumentMatchers.any;
+@@ -45,6 +49,9 @@ class SimulationRunManagerTest {
+     @Mock
+     private SimulatorFixtureService simulatorFixtureService;
+ 
++    @Mock
++    private ThreadPoolExecutor transactionExecutor;
++
+     private final Map<String, SimulationRun> storedRuns =
+             new ConcurrentHashMap<>();
+ 
+@@ -60,6 +67,14 @@ class SimulationRunManagerTest {
+ 
+         lenient().when(simulatorProperties.isEnabled()).thenReturn(true);
+         lenient().when(simulatorProperties.getTotalTransactions()).thenReturn(100);
++        lenient().when(simulatorProperties.getMaxInFlight()).thenReturn(100);
++
++        lenient().when(transactionExecutor.getCorePoolSize()).thenReturn(5);
++        lenient().when(transactionExecutor.getMaximumPoolSize()).thenReturn(5);
++        lenient().when(transactionExecutor.getQueue())
++                .thenReturn(new ArrayBlockingQueue<>(100));
++        lenient().when(transactionExecutor.getKeepAliveTime(TimeUnit.SECONDS))
++                .thenReturn(60L);
+ 
+         lenient().when(simulationRunRepository.save(any(SimulationRun.class)))
+                 .thenAnswer(invocation -> {
+@@ -83,7 +98,8 @@ class SimulationRunManagerTest {
+                 simulatorProperties,
+                 simulationRunRepository,
+                 controlledExecutor,
+-                simulatorFixtureService
++                simulatorFixtureService,
++                transactionExecutor
+         );
+     }
+ 
+@@ -96,32 +112,24 @@ class SimulationRunManagerTest {
+         SimulationRunSnapshot queuedRun =
+                 simulationRunManager.startRun();
+ 
+-        assertEquals(
+-                SimulationRunStatus.QUEUED,
+-                queuedRun.status()
+-        );
+-
++        assertEquals(SimulationRunStatus.QUEUED, queuedRun.status());
+         assertNotNull(storedRuns.get(queuedRun.runId()));
+ 
++        assertExecutorConfiguration(queuedRun.executorConfiguration());
++
+         executeQueuedTask();
+ 
+         SimulationRunSnapshot completedRun =
+                 simulationRunManager.getRun(queuedRun.runId())
+                         .orElseThrow();
+ 
+-        assertEquals(
+-                SimulationRunStatus.COMPLETED,
+-                completedRun.status()
+-        );
+-
++        assertEquals(SimulationRunStatus.COMPLETED, completedRun.status());
+         assertEquals(100, completedRun.requestedTransactions());
+-
+         assertNotNull(completedRun.report());
+ 
+-        assertEquals(
+-                100L,
+-                completedRun.report().totalTransactions()
+-        );
++        assertEquals(100L, completedRun.report().totalTransactions());
++
++        assertExecutorConfiguration(completedRun.executorConfiguration());
+     }
+ 
+     @Test
+@@ -135,10 +143,7 @@ class SimulationRunManagerTest {
+         SimulationRunSnapshot queuedRun =
+                 simulationRunManager.startRun();
+ 
+-        assertEquals(
+-                SimulationRunStatus.QUEUED,
+-                queuedRun.status()
+-        );
++        assertEquals(SimulationRunStatus.QUEUED, queuedRun.status());
+ 
+         executeQueuedTask();
+ 
+@@ -146,10 +151,7 @@ class SimulationRunManagerTest {
+                 simulationRunManager.getRun(queuedRun.runId())
+                         .orElseThrow();
+ 
+-        assertEquals(
+-                SimulationRunStatus.FAILED,
+-                failedRun.status()
+-        );
++        assertEquals(SimulationRunStatus.FAILED, failedRun.status());
+ 
+         assertEquals(
+                 "Simulation execution failed.",
+@@ -162,6 +164,8 @@ class SimulationRunManagerTest {
+         assertFalse(
+                 failedRun.completedAt().isBefore(failedRun.startedAt())
+         );
++
++        assertExecutorConfiguration(failedRun.executorConfiguration());
+     }
+ 
+     @Test
+@@ -189,6 +193,10 @@ class SimulationRunManagerTest {
+                 SimulationRunStatus.COMPLETED,
+                 result.orElseThrow().status()
+         );
++
++        assertExecutorConfiguration(
++                result.orElseThrow().executorConfiguration()
++        );
+     }
+ 
+     @Test
+@@ -248,21 +256,21 @@ class SimulationRunManagerTest {
+                 simulatorProperties,
+                 simulationRunRepository,
+                 rejectingExecutor,
+-                simulatorFixtureService
++                simulatorFixtureService,
++                transactionExecutor
+         );
+ 
+         SimulationRunSnapshot failedRun =
+                 simulationRunManager.startRun();
+ 
+-        assertEquals(
+-                SimulationRunStatus.FAILED,
+-                failedRun.status()
+-        );
++        assertEquals(SimulationRunStatus.FAILED, failedRun.status());
+ 
+         assertEquals(100, failedRun.requestedTransactions());
+         assertNotNull(failedRun.completedAt());
+         assertTrue(failedRun.errorMessage().contains("Executor queue is full."));
+ 
++        assertExecutorConfiguration(failedRun.executorConfiguration());
++
+         SimulationRun persistedRun = storedRuns.get(failedRun.runId());
+ 
+         assertNotNull(persistedRun);
+@@ -286,16 +294,14 @@ class SimulationRunManagerTest {
+                 simulatorProperties,
+                 simulationRunRepository,
+                 failingExecutor,
+-                simulatorFixtureService
++                simulatorFixtureService,
++                transactionExecutor
+         );
+ 
+         SimulationRunSnapshot failedRun =
+                 simulationRunManager.startRun();
+ 
+-        assertEquals(
+-                SimulationRunStatus.FAILED,
+-                failedRun.status()
+-        );
++        assertEquals(SimulationRunStatus.FAILED, failedRun.status());
+ 
+         assertEquals(
+                 "Executor initialization failed.",
+@@ -304,6 +310,8 @@ class SimulationRunManagerTest {
+ 
+         assertNotNull(failedRun.completedAt());
+ 
++        assertExecutorConfiguration(failedRun.executorConfiguration());
++
+         assertEquals(
+                 SimulationRunStatus.FAILED,
+                 storedRuns.get(failedRun.runId()).getStatus()
+@@ -330,10 +338,7 @@ class SimulationRunManagerTest {
+         SimulationRunSnapshot queuedRun =
+                 simulationRunManager.startRun();
+ 
+-        assertEquals(
+-                SimulationRunStatus.QUEUED,
+-                queuedRun.status()
+-        );
++        assertEquals(SimulationRunStatus.QUEUED, queuedRun.status());
+ 
+         assertEquals(1, queuedTasks.size());
+     }
+@@ -353,7 +358,7 @@ class SimulationRunManagerTest {
+ 
+                     if (!allowResetToFinish.await(
+                             5,
+-                            java.util.concurrent.TimeUnit.SECONDS
++                            TimeUnit.SECONDS
+                     )) {
+                         throw new IllegalStateException(
+                                 "Reset test timed out."
+@@ -373,7 +378,7 @@ class SimulationRunManagerTest {
+             assertTrue(
+                     resetStarted.await(
+                             5,
+-                            java.util.concurrent.TimeUnit.SECONDS
++                            TimeUnit.SECONDS
+                     )
+             );
+ 
+@@ -390,6 +395,18 @@ class SimulationRunManagerTest {
+         assertFalse(resetThread.isAlive());
+     }
+ 
++    private void assertExecutorConfiguration(
++            SimulationExecutorConfiguration configuration
++    ) {
++        assertNotNull(configuration);
++
++        assertEquals(5, configuration.corePoolSize());
++        assertEquals(5, configuration.maxPoolSize());
++        assertEquals(100, configuration.queueCapacity());
++        assertEquals(60L, configuration.keepAliveSeconds());
++        assertEquals(100, configuration.maxInFlight());
++    }
++
+     private void executeQueuedTask() {
+ 
+         assertEquals(1, queuedTasks.size());
