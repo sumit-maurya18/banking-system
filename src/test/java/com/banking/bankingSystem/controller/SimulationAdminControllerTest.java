@@ -8,6 +8,10 @@ import com.banking.bankingSystem.service.simulator.model.SimulationRunStatus;
 
 import org.junit.jupiter.api.Test;
 
+import com.banking.bankingSystem.security.handler.LoginSuccessHandler;
+import com.banking.bankingSystem.security.handler.LoginFailureHandler;
+import com.banking.bankingSystem.security.handler.LogoutSuccessHandler;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -30,6 +34,15 @@ class SimulationAdminControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private LoginSuccessHandler loginSuccessHandler;
+
+    @MockitoBean
+    private LoginFailureHandler loginFailureHandler;
+
+    @MockitoBean
+    private LogoutSuccessHandler logoutSuccessHandler;
 
     @MockitoBean
     private SimulationRunManager simulationRunManager;

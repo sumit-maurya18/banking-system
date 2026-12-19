@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.UUID;
@@ -18,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Transactional
 class SecurityEventRepositoryTest {
 
     @Autowired
@@ -92,10 +94,16 @@ class SecurityEventRepositoryTest {
         List<SecurityEvent> events =
                 securityEventRepository.findByEventType("LOGIN");
 
-        assertEquals(1, events.size());
+        List<SecurityEvent> userEvents = events.stream()
+                .filter(event -> event.getUser().getUserId()
+                        .equals(user.getUserId()))
+                .toList();
+
+        assertEquals(1, userEvents.size());
+
         assertEquals(
                 createdEvent.getEventId(),
-                events.get(0).getEventId()
+                userEvents.get(0).getEventId()
         );
     }
 
@@ -121,16 +129,16 @@ class SecurityEventRepositoryTest {
                         SecurityEventOutcome.FAILURE
                 );
 
-        assertEquals(1, events.size());
+        List<SecurityEvent> userEvents = events.stream()
+                .filter(event -> event.getUser().getUserId()
+                        .equals(user.getUserId()))
+                .toList();
 
-        assertEquals(
-                SecurityEventOutcome.FAILURE,
-                events.get(0).getOutcome()
-        );
+        assertEquals(1, userEvents.size());
 
         assertEquals(
                 failedEvent.getEventId(),
-                events.get(0).getEventId()
+                userEvents.get(0).getEventId()
         );
     }
 

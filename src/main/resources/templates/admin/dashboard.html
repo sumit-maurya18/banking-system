@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+
+    <title>Banking System | Admin Dashboard</title>
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f3f4f6;
+            color: #1f2937;
+        }
+
+        header {
+            background: #172554;
+            color: white;
+            padding: 18px 28px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        main {
+            max-width: 1100px;
+            margin: 30px auto;
+            padding: 0 20px;
+        }
+
+        .panel, .metric {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            border: 1px solid #e5e7eb;
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+
+        .metric h3 {
+            margin: 0 0 12px;
+            color: #6b7280;
+            font-size: 14px;
+        }
+
+        .metric p {
+            font-size: 25px;
+            font-weight: bold;
+            margin: 0;
+        }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 15px;
+        }
+
+        button {
+            border: 0;
+            border-radius: 5px;
+            padding: 11px 18px;
+            cursor: pointer;
+            color: white;
+            font-weight: bold;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .start { background: #15803d; }
+        .reset { background: #b45309; }
+        .refresh { background: #1d4ed8; }
+
+        .status {
+            margin-top: 18px;
+            padding: 12px;
+            background: #f3f4f6;
+            border-radius: 5px;
+            overflow-wrap: anywhere;
+        }
+
+        .error { color: #b91c1c; }
+        .success { color: #15803d; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 12px;
+        }
+
+        th, td {
+            padding: 11px;
+            border-bottom: 1px solid #e5e7eb;
+            text-align: left;
+        }
+
+        th { color: #6b7280; }
+
+        @media (max-width: 600px) {
+            header { padding: 15px; }
+            main { padding: 0 12px; }
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <div>
+        <strong>Banking System</strong>
+        <div>Administrator Dashboard</div>
+    </div>
+    <a href="/logout" style="color:white;">Logout</a>
+</header>
+
+<main>
+
+    <section class="panel">
+        <h2>Transaction Simulator</h2>
+        <p>
+            Execute the configured transaction workload through the
+            production transaction-processing pipeline.
+        </p>
+
+        <div class="controls">
+            <button id="startButton" class="start" onclick="startSimulation()">
+                Start Simulation
+            </button>
+
+            <button id="resetButton" class="reset" onclick="resetFixtures()">
+                Reset Fixtures
+            </button>
+
+            <button class="refresh" onclick="refreshStatus()">
+                Refresh Status
+            </button>
+        </div>
+
+        <div id="status" class="status">
+            No simulation selected.
+        </div>
+    </section>
+
+    <section class="metrics">
+        <div class="metric">
+            <h3>Total Transactions</h3>
+            <p id="total">-</p>
+        </div>
+
+        <div class="metric">
+            <h3>Successful</h3>
+            <p id="successful">-</p>
+        </div>
+
+        <div class="metric">
+            <h3>Business Rejected</h3>
+            <p id="rejected">-</p>
+        </div>
+
+        <div class="metric">
+            <h3>Processing Failed</h3>
+            <p id="failed">-</p>
+        </div>
+
+        <div class="metric">
+            <h3>Transactions / Second</h3>
+            <p id="tps">-</p>
+        </div>
+
+        <div class="metric">
+            <h3>Duration</h3>
+            <p id="duration">-</p>
+        </div>
+    </section>
+
+    <section class="panel">
+        <h2>Latency Metrics</h2>
+        <table>
+            <tbody>
+            <tr><th>Average latency</th><td id="avgLatency">-</td></tr>
+            <tr><th>Minimum latency</th><td id="minLatency">-</td></tr>
+            <tr><th>Maximum latency</th><td id="maxLatency">-</td></tr>
+            <tr><th>P95 latency</th><td id="p95">-</td></tr>
+            <tr><th>P99 latency</th><td id="p99">-</td></tr>
+            </tbody>
+        </table>
+    </section>
+
+    <section class="panel" style="margin-top:20px;">
+        <h2>Executor Configuration</h2>
+        <table>
+            <tbody>
+            <tr><th>Core pool size</th><td id="core">-</td></tr>
+            <tr><th>Maximum pool size</th><td id="max">-</td></tr>
+            <tr><th>Queue capacity</th><td id="queue">-</td></tr>
+            <tr><th>Keep alive</th><td id="keepAlive">-</td></tr>
+            <tr><th>Maximum in-flight</th><td id="inFlight">-</td></tr>
+            </tbody>
+        </table>
+    </section>
+
+</main>
+
+<script>
+    let currentRunId = null;
+    let polling = false;
+    let pollTimer = null;
+
+    const csrfToken =
+        document.querySelector('meta[name="_csrf"]').content;
+
+    const csrfHeader =
+        document.querySelector('meta[name="_csrf_header"]').content;
+
+    async function apiRequest(url, method = "GET") {
+        const headers = {
+            "Accept": "application/json"
+        };
+
+        if (method !== "GET") {
+            headers["Content-Type"] = "application/json";
+            headers[csrfHeader] = csrfToken;
+        }
+
+        const response = await fetch(url, {
+            method,
+            headers,
+            credentials: "same-origin"
+        });
+
+        if (!response.ok) {
+            const message = await response.text();
+            throw new Error(`HTTP ${response.status}: ${message}`);
+        }
+
+        return response.json();
+    }
+
+    function showStatus(message, type = "") {
+        const element = document.getElementById("status");
+        element.textContent = message;
+        element.className = "status " + type;
+    }
+
+    async function startSimulation() {
+        if (polling) {
+            showStatus("A simulation is already being monitored.");
+            return;
+        }
+
+        document.getElementById("startButton").disabled = true;
+
+        try {
+            const snapshot = await apiRequest(
+                "/api/v1/admin/simulator/run",
+                "POST"
+            );
+
+            currentRunId = snapshot.runId;
+
+            showStatus(
+                `Simulation submitted. Run ID: ${currentRunId}`
+            );
+
+            displaySnapshot(snapshot);
+            startPolling();
+
+        } catch (error) {
+            showStatus(error.message, "error");
+            document.getElementById("startButton").disabled = false;
+        }
+    }
+
+    async function resetFixtures() {
+        if (polling) {
+            showStatus("Wait until the current simulation finishes.", "error");
+            return;
+        }
+
+        if (!confirm("Reset simulator fixture accounts?")) {
+            return;
+        }
+
+        document.getElementById("resetButton").disabled = true;
+
+        try {
+            const result = await apiRequest(
+                "/api/v1/admin/simulator/reset",
+                "POST"
+            );
+
+            showStatus(
+                `${result.message} Accounts reset: ${result.resetAccounts}`,
+                "success"
+            );
+
+        } catch (error) {
+            showStatus(error.message, "error");
+        } finally {
+            document.getElementById("resetButton").disabled = false;
+        }
+    }
+
+    function startPolling() {
+        if (pollTimer) {
+            clearInterval(pollTimer);
+        }
+
+        polling = true;
+
+        pollTimer = setInterval(refreshStatus, 2000);
+    }
+
+    async function refreshStatus() {
+        if (!currentRunId) {
+            return;
+        }
+
+        try {
+            const snapshot = await apiRequest(
+                `/api/v1/admin/simulator/run/${encodeURIComponent(currentRunId)}`
+            );
+
+            displaySnapshot(snapshot);
+
+            if (
+                snapshot.status === "COMPLETED" ||
+                snapshot.status === "FAILED"
+            ) {
+                clearInterval(pollTimer);
+                pollTimer = null;
+                polling = false;
+
+                document.getElementById("startButton").disabled = false;
+
+                showStatus(
+                    `Simulation ${snapshot.status}. Run ID: ${currentRunId}`,
+                    snapshot.status === "COMPLETED" ? "success" : "error"
+                );
+            }
+
+        } catch (error) {
+            showStatus(error.message, "error");
+        }
+    }
+
+    function displaySnapshot(snapshot) {
+        const config = snapshot.executorConfiguration;
+        const report = snapshot.report;
+
+        if (config) {
+            document.getElementById("core").textContent = config.corePoolSize;
+            document.getElementById("max").textContent = config.maxPoolSize;
+            document.getElementById("queue").textContent = config.queueCapacity;
+            document.getElementById("keepAlive").textContent =
+                config.keepAliveSeconds + " seconds";
+            document.getElementById("inFlight").textContent =
+                config.maxInFlight;
+        }
+
+        if (!report) {
+            showStatus(
+                `Run ID: ${snapshot.runId} | Status: ${snapshot.status}`
+            );
+            return;
+        }
+
+        document.getElementById("total").textContent =
+            report.totalTransactions;
+
+        document.getElementById("successful").textContent =
+            report.successfulTransactions;
+
+        document.getElementById("rejected").textContent =
+            report.businessRejectedTransactions;
+
+        document.getElementById("failed").textContent =
+            report.processingFailedTransactions +
+            report.executorRejectedTransactions +
+            report.exceptionalTransactions;
+
+        document.getElementById("tps").textContent =
+            Number(report.transactionsPerSecond).toFixed(2);
+
+        document.getElementById("duration").textContent =
+            report.totalDurationMillis + " ms";
+
+        document.getElementById("avgLatency").textContent =
+            report.averageLatencyMillis.toFixed(2) + " ms";
+
+        document.getElementById("minLatency").textContent =
+            report.minimumLatencyMillis.toFixed(2) + " ms";
+
+        document.getElementById("maxLatency").textContent =
+            report.maximumLatencyMillis.toFixed(2) + " ms";
+
+        document.getElementById("p95").textContent =
+            report.p95LatencyMillis.toFixed(2) + " ms";
+
+        document.getElementById("p99").textContent =
+            report.p99LatencyMillis.toFixed(2) + " ms";
+
+        showStatus(
+            `Run ID: ${snapshot.runId} | Status: ${snapshot.status}`
+        );
+    }
+</script>
+
+</body>
+</html>
