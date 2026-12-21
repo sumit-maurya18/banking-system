@@ -949,6 +949,36 @@ For measurement runs, disable SQL statement logging and SQL formatting, and use 
 - Documented the logging architecture, metadata fields, log levels, and security considerations in README.
 - Added representative logging examples in `docs/sample-logs.md`.
 
+## Day 13 — SQL Reporting and Query Analysis
+
+Implemented five administrative reporting capabilities:
+
+1. **Top 10 Accounts by Transaction Volume** — ranks accounts by transaction involvement and total transaction amount.
+2. **Failed Transactions by Reason** — groups persisted failed transaction records by error category, reason, and failure stage.
+3. **Daily Transaction Volume** — reports successful transaction amounts by date and transaction type.
+4. **High-Activity Accounts** — identifies accounts exceeding a configurable transaction-count threshold.
+5. **Customer Transaction History** — retrieves paginated transaction history involving a customer's accounts.
+
+### Reporting API Endpoints
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/admin/reports/top-accounts` | Top 10 accounts |
+| `GET /api/v1/admin/reports/failed-transactions` | Failed transactions grouped by reason |
+| `GET /api/v1/admin/reports/daily-volume?from=&to=` | Daily successful transaction volume |
+| `GET /api/v1/admin/reports/high-activity-accounts?threshold=10` | Accounts above transaction threshold |
+| `GET /api/v1/admin/reports/customers/{customerId}/transactions?page=0&size=20` | Paginated customer transaction history |
+
+### PostgreSQL Query Analysis
+
+Three reporting queries were analyzed using `EXPLAIN ANALYZE` against the local PostgreSQL database.
+
+| Query | Execution Time | Main Observation |
+|---|---:|---|
+| Daily successful transaction volume | 607.792 ms | Sequential scan and external merge sort |
+| Customer transaction history | 149.067 ms | Customer account index used; parallel transaction scan |
+| Top 10 accounts by transaction volume | 1,944.300 ms | Broad transaction scans, aggregation, and disk-based sorting |
+
 ### Development Progress
 
 | Day | Focus | Status |
@@ -965,6 +995,7 @@ For measurement runs, disable SQL statement logging and SQL formatting, and use 
 | Day 10 | Transaction Simulator and Workload Generation | Completed |
 | Day 11 | Performance Benchmarking and Optimistic-Locking Retry Policy | Completed |
 | Day 12 | Structured Logging and Exception Handling | Completed |
+
 ### Next Phase
 
-**Day 13 — Acceptance Testing and SQL Reporting**
+**Day 14 — UI Development**
