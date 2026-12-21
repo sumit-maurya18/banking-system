@@ -532,15 +532,102 @@ The system must prevent invalid balances and ensure that concurrent withdrawals 
 
 ## 15. Logging and Auditing
 
-The application architecture includes separate records for:
+The application uses SLF4J with Logback for application-level diagnostic logging. Logging is maintained separately from financial transaction records, transaction audit records, failed transaction records, and security events.
 
-- Application execution logs.
-- Security-related events.
-- Financial transaction history.
-- Transaction audit records.
-- Failed transaction details.
+### Logging Configuration
 
-Sensitive information such as passwords, password hashes, and authentication tokens must never appear in application logs.
+Logging is configured through:
+
+```text
+src/main/resources/logback-spring.xml
+```
+
+The configuration provides:
+
+- Console logging for runtime monitoring.
+- Rolling file logging for persistent application diagnostics.
+- Time-based and size-based log rotation.
+- Configurable log levels, with INFO as the root logging level.
+
+The primary application log is written to:
+
+```text
+logs/banking-system.log
+```
+
+Archived log files are maintained under:
+
+```text
+logs/archive/
+```
+
+Generated log files are excluded from version control.
+
+### Structured Transaction Logging
+
+Transaction processing logs capture relevant execution metadata:
+
+- Timestamp
+- Log level
+- Worker thread name
+- Simulation ID
+- Transaction ID
+- Operation type
+- Transaction outcome
+- Account reference
+- Execution duration
+- Error category
+
+The logging system uses SLF4J MDC (Mapped Diagnostic Context) to associate transaction metadata with log events.
+
+### Asynchronous Context Propagation
+
+Because transactions execute through a bounded `ThreadPoolExecutor`, MDC context is explicitly captured from the submitting thread and propagated to the worker thread.
+
+Worker-thread context is restored and cleared after execution to prevent metadata from leaking between unrelated transactions.
+
+Simulation execution uses a unique simulation ID to correlate transaction log entries belonging to the same simulation run.
+
+### Transaction Outcomes and Error Levels
+
+| Event | Log Level |
+|---|---|
+| Successful transaction | INFO |
+| Business-rejected transaction | WARN |
+| Executor submission rejection | WARN |
+| Unexpected processing failure | ERROR |
+| Missing or invalid transaction result | ERROR |
+
+Executor-rejected submissions record a duration of zero because execution never started.
+
+### Exception Handling
+
+`GlobalExceptionHandler.java` centralizes REST exception handling.
+
+Expected business and request-validation failures are logged with categorized error metadata. Unexpected exceptions are logged at ERROR level with their stack traces.
+
+The handler restores previous MDC values after processing each exception.
+
+### Logging Security
+
+Sensitive information must never be written to application logs.
+
+This includes:
+
+- Passwords and password hashes
+- Authentication tokens
+- Raw idempotency keys
+- Sensitive account information
+
+### Sample Logs
+
+Representative transaction log entries and their explanations are documented in:
+
+```text
+docs/sample-logs.md
+```
+
+Application logs are diagnostic records. Permanent financial and audit history remains stored in PostgreSQL.
 
 ## 16. Performance Testing
 
@@ -829,6 +916,39 @@ For measurement runs, disable SQL statement logging and SQL formatting, and use 
 - Retained fixed-delay retries based on the observed benchmark results.
 - Deferred further retry-policy optimization until the complete application is running.
 
+#### Day 12: Structured Logging and Exception Handling
+
+**Logging Infrastructure**
+- Configured Logback using `logback-spring.xml`.
+- Implemented console logging and rolling file logging.
+- Configured application log rotation and retention.
+- Established a common application log file for runtime diagnostics.
+
+**Structured Transaction Logging**
+- Added structured transaction metadata using SLF4J MDC.
+- Included transaction ID, operation, outcome, account reference, worker thread, simulation ID, duration, and error category.
+- Implemented MDC context propagation across asynchronous executor threads.
+- Added MDC cleanup and restoration to prevent context leakage between worker tasks.
+- Added duration metadata for executor-rejected submissions.
+
+**Simulation Correlation**
+- Propagated simulation IDs into asynchronous transaction execution.
+- Verified that transaction log entries from a simulation run contain the corresponding simulation ID.
+
+**Exception Handling**
+- Strengthened centralized exception logging in `GlobalExceptionHandler`.
+- Added categorized logging for expected business and validation failures.
+- Added ERROR-level logging with stack traces for unexpected exceptions.
+- Preserved HTTP response mappings and restored MDC context after exception handling.
+
+**Security Event Repository Improvements**
+- Added user-scoped security event repository query methods.
+- Updated repository tests to avoid unrelated security-event records affecting user-specific test results.
+
+**Documentation**
+- Documented the logging architecture, metadata fields, log levels, and security considerations in README.
+- Added representative logging examples in `docs/sample-logs.md`.
+
 ### Development Progress
 
 | Day | Focus | Status |
@@ -844,7 +964,7 @@ For measurement runs, disable SQL statement logging and SQL formatting, and use 
 | Day 9 | Optimistic Locking and Concurrency Control | Completed |
 | Day 10 | Transaction Simulator and Workload Generation | Completed |
 | Day 11 | Performance Benchmarking and Optimistic-Locking Retry Policy | Completed |
-
+| Day 12 | Structured Logging and Exception Handling | Completed |
 ### Next Phase
 
-**Day 12**
+**Day 13 — Acceptance Testing and SQL Reporting**
