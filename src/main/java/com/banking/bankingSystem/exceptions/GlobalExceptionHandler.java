@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -17,8 +18,6 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import com.banking.bankingSystem.exceptions.InvalidIdempotencyKeyException;
-import com.banking.bankingSystem.exceptions.IdempotencyKeyReuseException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -40,7 +39,6 @@ public class GlobalExceptionHandler {
             String message,
             HttpServletRequest request
     ) {
-
         Map<String, Object> response = new LinkedHashMap<>();
 
         response.put("timestamp", Instant.now());
@@ -53,6 +51,50 @@ public class GlobalExceptionHandler {
     }
 
     // --------------------------------------------------
+    // MDC CONTEXT MANAGEMENT
+    // --------------------------------------------------
+
+    private void restoreMdcValue(String key, String previousValue) {
+        if (previousValue == null) {
+            MDC.remove(key);
+        } else {
+            MDC.put(key, previousValue);
+        }
+    }
+
+    // --------------------------------------------------
+    // COMMON EXPECTED-EXCEPTION LOGGING
+    // --------------------------------------------------
+
+    private void logClientException(
+            String category,
+            HttpStatus status,
+            HttpServletRequest request,
+            Exception ex
+    ) {
+        String previousCategory = MDC.get("errorCategory");
+        String previousOutcome = MDC.get("outcome");
+
+        try {
+            MDC.put("errorCategory", category);
+            MDC.put("outcome", "REJECTED");
+
+            logger.warn(
+                    "Request failed | category={} | status={} | method={} | path={} | exceptionType={}",
+                    category,
+                    status.value(),
+                    request.getMethod(),
+                    request.getRequestURI(),
+                    ex.getClass().getSimpleName()
+            );
+
+        } finally {
+            restoreMdcValue("errorCategory", previousCategory);
+            restoreMdcValue("outcome", previousOutcome);
+        }
+    }
+
+    // --------------------------------------------------
     // ACCOUNT NOT FOUND
     // --------------------------------------------------
 
@@ -61,6 +103,12 @@ public class GlobalExceptionHandler {
             AccountNotFoundException ex,
             HttpServletRequest request
     ) {
+        logClientException(
+                "ACCOUNT_NOT_FOUND",
+                HttpStatus.NOT_FOUND,
+                request,
+                ex
+        );
 
         return buildResponse(
                 HttpStatus.NOT_FOUND,
@@ -70,14 +118,20 @@ public class GlobalExceptionHandler {
     }
 
     // --------------------------------------------------
-// TRANSACTION NOT FOUND
-// --------------------------------------------------
+    // TRANSACTION NOT FOUND
+    // --------------------------------------------------
 
     @ExceptionHandler(TransactionNotFoundException.class)
     public ResponseEntity<Map<String, Object>> handleTransactionNotFound(
             TransactionNotFoundException ex,
             HttpServletRequest request
     ) {
+        logClientException(
+                "TRANSACTION_NOT_FOUND",
+                HttpStatus.NOT_FOUND,
+                request,
+                ex
+        );
 
         return buildResponse(
                 HttpStatus.NOT_FOUND,
@@ -95,6 +149,12 @@ public class GlobalExceptionHandler {
             AccountNotActiveException ex,
             HttpServletRequest request
     ) {
+        logClientException(
+                "ACCOUNT_NOT_ACTIVE",
+                HttpStatus.CONFLICT,
+                request,
+                ex
+        );
 
         return buildResponse(
                 HttpStatus.CONFLICT,
@@ -112,6 +172,12 @@ public class GlobalExceptionHandler {
             AccountOwnershipException ex,
             HttpServletRequest request
     ) {
+        logClientException(
+                "ACCOUNT_OWNERSHIP_VIOLATION",
+                HttpStatus.FORBIDDEN,
+                request,
+                ex
+        );
 
         return buildResponse(
                 HttpStatus.FORBIDDEN,
@@ -129,6 +195,12 @@ public class GlobalExceptionHandler {
             InvalidTransactionAmountException ex,
             HttpServletRequest request
     ) {
+        logClientException(
+                "INVALID_TRANSACTION_AMOUNT",
+                HttpStatus.BAD_REQUEST,
+                request,
+                ex
+        );
 
         return buildResponse(
                 HttpStatus.BAD_REQUEST,
@@ -146,8 +218,15 @@ public class GlobalExceptionHandler {
             OptimisticLockException.class
     })
     public ResponseEntity<Map<String, Object>> handleOptimisticLocking(
+            Exception ex,
             HttpServletRequest request
     ) {
+        logClientException(
+                "OPTIMISTIC_LOCK_CONFLICT",
+                HttpStatus.CONFLICT,
+                request,
+                ex
+        );
 
         return buildResponse(
                 HttpStatus.CONFLICT,
@@ -163,8 +242,15 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> handleDataIntegrityViolation(
+            DataIntegrityViolationException ex,
             HttpServletRequest request
     ) {
+        logClientException(
+                "DATABASE_CONSTRAINT_VIOLATION",
+                HttpStatus.CONFLICT,
+                request,
+                ex
+        );
 
         return buildResponse(
                 HttpStatus.CONFLICT,
@@ -182,7 +268,6 @@ public class GlobalExceptionHandler {
             MethodArgumentNotValidException ex,
             HttpServletRequest request
     ) {
-
         String errors = ex.getBindingResult()
                 .getFieldErrors()
                 .stream()
@@ -190,6 +275,13 @@ public class GlobalExceptionHandler {
                         error.getField() + ": " + error.getDefaultMessage()
                 )
                 .collect(Collectors.joining("; "));
+
+        logClientException(
+                "REQUEST_VALIDATION_FAILURE",
+                HttpStatus.BAD_REQUEST,
+                request,
+                ex
+        );
 
         return buildResponse(
                 HttpStatus.BAD_REQUEST,
@@ -207,6 +299,12 @@ public class GlobalExceptionHandler {
             IdempotencyKeyReuseException ex,
             HttpServletRequest request
     ) {
+        logClientException(
+                "IDEMPOTENCY_KEY_REUSE",
+                HttpStatus.CONFLICT,
+                request,
+                ex
+        );
 
         return buildResponse(
                 HttpStatus.CONFLICT,
@@ -216,16 +314,35 @@ public class GlobalExceptionHandler {
     }
 
     // --------------------------------------------------
-// HTTP RESPONSE STATUS EXCEPTION
-// --------------------------------------------------
+    // HTTP RESPONSE STATUS EXCEPTION
+    // --------------------------------------------------
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String, Object>> handleResponseStatusException(
             ResponseStatusException ex,
             HttpServletRequest request
     ) {
-
         HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+
+        String previousCategory = MDC.get("errorCategory");
+        String previousOutcome = MDC.get("outcome");
+
+        try {
+            MDC.put("errorCategory", "HTTP_REQUEST_REJECTED");
+            MDC.put("outcome", "REJECTED");
+
+            logger.warn(
+                    "HTTP request rejected | status={} | method={} | path={} | exceptionType={}",
+                    ex.getStatusCode().value(),
+                    request.getMethod(),
+                    request.getRequestURI(),
+                    ex.getClass().getSimpleName()
+            );
+
+        } finally {
+            restoreMdcValue("errorCategory", previousCategory);
+            restoreMdcValue("outcome", previousOutcome);
+        }
 
         if (status == null) {
             Map<String, Object> response = new LinkedHashMap<>();
@@ -241,7 +358,32 @@ public class GlobalExceptionHandler {
 
         return buildResponse(
                 status,
-                ex.getReason() != null ? ex.getReason() : status.getReasonPhrase(),
+                ex.getReason() != null
+                        ? ex.getReason()
+                        : status.getReasonPhrase(),
+                request
+        );
+    }
+
+    // --------------------------------------------------
+    // INVALID IDEMPOTENCY KEY
+    // --------------------------------------------------
+
+    @ExceptionHandler(InvalidIdempotencyKeyException.class)
+    public ResponseEntity<Map<String, Object>> handleInvalidIdempotencyKey(
+            InvalidIdempotencyKeyException ex,
+            HttpServletRequest request
+    ) {
+        logClientException(
+                "INVALID_IDEMPOTENCY_KEY",
+                HttpStatus.BAD_REQUEST,
+                request,
+                ex
+        );
+
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                ex.getMessage(),
                 request
         );
     }
@@ -255,29 +397,29 @@ public class GlobalExceptionHandler {
             Exception ex,
             HttpServletRequest request
     ) {
+        String previousCategory = MDC.get("errorCategory");
+        String previousOutcome = MDC.get("outcome");
 
-        logger.error(
-                "Unexpected error occurred at endpoint: {}",
-                request.getRequestURI(),
-                ex
-        );
+        try {
+            MDC.put("errorCategory", "UNEXPECTED_ERROR");
+            MDC.put("outcome", "FAILED");
+
+            logger.error(
+                    "Unexpected error occurred | method={} | path={} | exceptionType={}",
+                    request.getMethod(),
+                    request.getRequestURI(),
+                    ex.getClass().getSimpleName(),
+                    ex
+            );
+
+        } finally {
+            restoreMdcValue("errorCategory", previousCategory);
+            restoreMdcValue("outcome", previousOutcome);
+        }
 
         return buildResponse(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "An unexpected internal error occurred.",
-                request
-        );
-    }
-
-    @ExceptionHandler(InvalidIdempotencyKeyException.class)
-    public ResponseEntity<Map<String, Object>> handleInvalidIdempotencyKey(
-            InvalidIdempotencyKeyException ex,
-            HttpServletRequest request
-    ) {
-
-        return buildResponse(
-                HttpStatus.BAD_REQUEST,
-                ex.getMessage(),
                 request
         );
     }

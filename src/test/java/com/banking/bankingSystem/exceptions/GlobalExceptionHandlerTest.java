@@ -1,5 +1,8 @@
 package com.banking.bankingSystem.exceptions;
 
+import jakarta.persistence.OptimisticLockException;
+import org.springframework.dao.DataIntegrityViolationException;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -117,8 +120,11 @@ class GlobalExceptionHandlerTest {
     @Test
     void handleOptimisticLockingFailure_shouldReturn409() {
 
+        OptimisticLockException exception =
+                new OptimisticLockException("Concurrent modification");
+
         ResponseEntity<Map<String, Object>> response =
-                handler.handleOptimisticLocking(request);
+                handler.handleOptimisticLocking(exception, request);
 
         assertThat(response.getStatusCode())
                 .isEqualTo(HttpStatus.CONFLICT);
@@ -138,8 +144,11 @@ class GlobalExceptionHandlerTest {
     @Test
     void handleDataIntegrityViolation_shouldReturn409() {
 
+        DataIntegrityViolationException exception =
+                new DataIntegrityViolationException("Constraint violation");
+
         ResponseEntity<Map<String, Object>> response =
-                handler.handleDataIntegrityViolation(request);
+                handler.handleDataIntegrityViolation(exception, request);
 
         assertThat(response.getStatusCode())
                 .isEqualTo(HttpStatus.CONFLICT);

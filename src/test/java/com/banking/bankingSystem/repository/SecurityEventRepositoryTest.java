@@ -1,3 +1,4 @@
+
 package com.banking.bankingSystem.repository;
 
 import com.banking.bankingSystem.entity.SecurityEvent;
@@ -71,7 +72,9 @@ class SecurityEventRepositoryTest {
         );
 
         List<SecurityEvent> events =
-                securityEventRepository.findByUser_UserId(user.getUserId());
+                securityEventRepository.findByUser_UserId(
+                        user.getUserId()
+                );
 
         assertEquals(1, events.size());
         assertEquals(
@@ -91,16 +94,13 @@ class SecurityEventRepositoryTest {
                 SecurityEventOutcome.SUCCESS
         );
 
-        List<SecurityEvent> events =
-                securityEventRepository.findByEventType("LOGIN");
-
-        List<SecurityEvent> userEvents = events.stream()
-                .filter(event -> event.getUser().getUserId()
-                        .equals(user.getUserId()))
-                .toList();
+        List<SecurityEvent> userEvents =
+                securityEventRepository.findByUser_UserIdAndEventType(
+                        user.getUserId(),
+                        "LOGIN"
+                );
 
         assertEquals(1, userEvents.size());
-
         assertEquals(
                 createdEvent.getEventId(),
                 userEvents.get(0).getEventId()
@@ -124,18 +124,13 @@ class SecurityEventRepositoryTest {
                 SecurityEventOutcome.FAILURE
         );
 
-        List<SecurityEvent> events =
-                securityEventRepository.findByOutcome(
+        List<SecurityEvent> userEvents =
+                securityEventRepository.findByUser_UserIdAndOutcome(
+                        user.getUserId(),
                         SecurityEventOutcome.FAILURE
                 );
 
-        List<SecurityEvent> userEvents = events.stream()
-                .filter(event -> event.getUser().getUserId()
-                        .equals(user.getUserId()))
-                .toList();
-
         assertEquals(1, userEvents.size());
-
         assertEquals(
                 failedEvent.getEventId(),
                 userEvents.get(0).getEventId()

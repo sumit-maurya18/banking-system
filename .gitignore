@@ -44,3 +44,8 @@ build/
 
 # VISUAL STUDIO CODE
 .vscode/
+
+# Application logs
+/logs/
+*.log
+*.log.*

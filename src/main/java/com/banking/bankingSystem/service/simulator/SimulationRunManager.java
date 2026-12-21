@@ -11,6 +11,9 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import org.slf4j.MDC;
+import java.util.Map;
+
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -181,7 +184,13 @@ public class SimulationRunManager {
 
         Instant startedAt = null;
 
+        // Preserve any MDC context already present on the simulation runner.
+        Map<String, String> previousContext = MDC.getCopyOfContextMap();
+
         try {
+            // Attach this simulation's unique ID to the execution context.
+            MDC.put("simulationId", runId);
+
             startedAt = Instant.now();
 
             SimulationRunSnapshot runningRun =
@@ -198,6 +207,8 @@ public class SimulationRunManager {
 
             saveSnapshot(runningRun);
 
+            // TransactionProcessingService will capture simulationId
+            // when TransactionSubmissionService submits each transaction.
             SimulationReport report =
                     simulationService.runSimulation();
 
@@ -232,6 +243,15 @@ public class SimulationRunManager {
             saveSnapshot(failedRun);
 
         } finally {
+
+            // Prevent simulation context from leaking into reused threads.
+            MDC.clear();
+
+            // Restore the runner's original context.
+            if (previousContext != null) {
+                MDC.setContextMap(previousContext);
+            }
+
             // Always release the execution slot.
             simulationRunning.set(false);
         }
