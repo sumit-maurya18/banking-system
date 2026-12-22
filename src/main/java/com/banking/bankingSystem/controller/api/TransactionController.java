@@ -79,6 +79,7 @@ public class TransactionController {
                 );
     }
 
+
     @PostMapping("/transfer")
     public CompletableFuture<ResponseEntity<TransactionResponse>> transfer(
             @Valid @RequestBody TransferRequest request,
@@ -90,16 +91,17 @@ public class TransactionController {
                 currentUser.getUserId()
         );
 
-        accountService.validateAccountOwnership(
-                request.destinationAccountId(),
-                currentUser.getUserId()
+        var destinationAccount = accountService.getAccountByAccountNumber(
+                request.destinationAccountNumber().trim()
         );
+
+        accountService.validateAccountActive(destinationAccount);
 
         return transactionProcessingService
                 .transferAsync(
                         idempotencyKey,
                         request.sourceAccountId(),
-                        request.destinationAccountId(),
+                        destinationAccount.getAccountId(),
                         request.amount()
                 )
                 .thenApply(transaction ->

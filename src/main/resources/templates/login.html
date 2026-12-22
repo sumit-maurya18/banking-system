@@ -1,0 +1,552 @@
+
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0f172a">
+
+    <title>Sign In | Banking System</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+          rel="stylesheet">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+          rel="stylesheet">
+
+    <style>
+        :root {
+            --navy: #0f172a;
+            --navy-light: #1e293b;
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --muted: #64748b;
+            --border: #e2e8f0;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            min-height: 100vh;
+            margin: 0;
+            font-family: 'Inter', sans-serif;
+            background: #f8fafc;
+            color: var(--navy);
+        }
+
+        .page-wrapper {
+            min-height: 100vh;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+        }
+
+        /* Left branding panel */
+
+        .brand-panel {
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 52px 58px;
+            color: white;
+            background:
+                    radial-gradient(circle at 15% 85%, rgba(37, 99, 235, .35), transparent 35%),
+                    linear-gradient(145deg, #0f172a, #172554 65%, #1e3a8a);
+        }
+
+        .brand-panel::before,
+        .brand-panel::after {
+            content: "";
+            position: absolute;
+            border: 1px solid rgba(255, 255, 255, .08);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        .brand-panel::before {
+            width: 480px;
+            height: 480px;
+            right: -180px;
+            top: 10%;
+        }
+
+        .brand-panel::after {
+            width: 330px;
+            height: 330px;
+            right: -100px;
+            top: 23%;
+        }
+
+        .brand-content,
+        .brand-footer,
+        .brand-logo {
+            position: relative;
+            z-index: 1;
+        }
+
+        .brand-logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: -.5px;
+        }
+
+        .logo-icon {
+            width: 42px;
+            height: 42px;
+            display: grid;
+            place-items: center;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, .14);
+            border: 1px solid rgba(255, 255, 255, .2);
+        }
+
+        .brand-content {
+            max-width: 480px;
+            margin: auto 0;
+            padding: 65px 0;
+        }
+
+        .brand-tag {
+            display: inline-block;
+            padding: 8px 13px;
+            margin-bottom: 25px;
+            border: 1px solid rgba(147, 197, 253, .3);
+            border-radius: 30px;
+            background: rgba(59, 130, 246, .13);
+            color: #bfdbfe;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+
+        .brand-content h1 {
+            margin-bottom: 22px;
+            font-size: clamp(36px, 4vw, 54px);
+            line-height: 1.15;
+            font-weight: 800;
+            letter-spacing: -2px;
+        }
+
+        .brand-content h1 span {
+            color: #93c5fd;
+        }
+
+        .brand-content p {
+            max-width: 420px;
+            color: #cbd5e1;
+            font-size: 15px;
+            line-height: 1.9;
+        }
+
+        .security-points {
+            display: flex;
+            flex-direction: column;
+            gap: 17px;
+            margin-top: 38px;
+        }
+
+        .security-point {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: #e2e8f0;
+            font-size: 13px;
+        }
+
+        .check-icon {
+            width: 25px;
+            height: 25px;
+            display: grid;
+            place-items: center;
+            border-radius: 50%;
+            background: rgba(34, 197, 94, .15);
+            color: #86efac;
+            font-size: 13px;
+        }
+
+        .brand-footer {
+            color: #94a3b8;
+            font-size: 12px;
+        }
+
+        /* Right login panel */
+
+        .login-panel {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 45px 30px;
+            background: #f8fafc;
+        }
+
+        .login-container {
+            width: 100%;
+            max-width: 420px;
+        }
+
+        .mobile-brand {
+            display: none;
+            margin-bottom: 42px;
+            font-size: 20px;
+            font-weight: 700;
+        }
+
+        .login-heading {
+            margin-bottom: 34px;
+        }
+
+        .login-heading .eyebrow {
+            margin-bottom: 12px;
+            color: var(--primary);
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+        }
+
+        .login-heading h2 {
+            margin-bottom: 10px;
+            font-size: 32px;
+            font-weight: 800;
+            letter-spacing: -1.2px;
+        }
+
+        .login-heading p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        .alert {
+            border: 0;
+            border-radius: 10px;
+            font-size: 13px;
+        }
+
+        .form-label {
+            margin-bottom: 9px;
+            color: #334155;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .form-control {
+            min-height: 51px;
+            padding: 13px 15px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: white;
+            color: var(--navy);
+            font-size: 14px;
+            box-shadow: none;
+        }
+
+        .form-control::placeholder {
+            color: #94a3b8;
+        }
+
+        .form-control:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, .10);
+        }
+
+        .password-wrapper {
+            position: relative;
+        }
+
+        .password-wrapper .form-control {
+            padding-right: 75px;
+        }
+
+        .password-toggle {
+            position: absolute;
+            top: 50%;
+            right: 14px;
+            transform: translateY(-50%);
+            border: 0;
+            background: transparent;
+            color: var(--primary);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .password-toggle:hover {
+            color: var(--primary-hover);
+        }
+
+        .signin-btn {
+            min-height: 52px;
+            border: 0;
+            border-radius: 10px;
+            background: var(--primary);
+            color: white;
+            font-size: 14px;
+            font-weight: 700;
+            transition: background .2s, transform .2s;
+        }
+
+        .signin-btn:hover {
+            background: var(--primary-hover);
+            color: white;
+            transform: translateY(-1px);
+        }
+
+        .signin-btn:focus-visible {
+            outline: 3px solid rgba(37, 99, 235, .3);
+            outline-offset: 3px;
+        }
+
+        .form-note {
+            margin-top: 24px;
+            padding: 14px;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            background: #f1f5f9;
+            color: #64748b;
+            font-size: 12px;
+            line-height: 1.7;
+        }
+
+        .form-note strong {
+            color: #334155;
+        }
+
+        .login-footer {
+            margin-top: 35px;
+            color: #94a3b8;
+            font-size: 11px;
+            text-align: center;
+        }
+
+        @media (max-width: 900px) {
+            .page-wrapper {
+                grid-template-columns: 42% 58%;
+            }
+
+            .brand-panel {
+                padding: 38px 30px;
+            }
+
+            .brand-content h1 {
+                font-size: 38px;
+            }
+        }
+
+        @media (max-width: 680px) {
+            .page-wrapper {
+                display: block;
+            }
+
+            .brand-panel {
+                display: none;
+            }
+
+            .login-panel {
+                min-height: 100vh;
+                padding: 35px 22px;
+            }
+
+            .login-container {
+                max-width: 440px;
+            }
+
+            .mobile-brand {
+                display: block;
+            }
+
+            .login-heading h2 {
+                font-size: 29px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="page-wrapper">
+
+    <!-- Branding panel -->
+    <aside class="brand-panel">
+
+        <div class="brand-logo">
+            <div class="logo-icon">
+                <svg width="24" height="24" viewBox="0 0 24 24"
+                     fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true">
+                    <path d="M3 9h18L12 3 3 9Z"/>
+                    <path d="M5 9v10M9 9v10M15 9v10M19 9v10"/>
+                    <path d="M3 19h18M2 22h20"/>
+                </svg>
+            </div>
+            Banking System
+        </div>
+
+        <div class="brand-content">
+            <div class="brand-tag">Secure Banking Platform</div>
+
+            <h1>
+                Banking made
+                <span>simple.</span>
+            </h1>
+
+            <p>
+                Manage your accounts and transactions through a secure,
+                reliable banking platform designed for transparent
+                and efficient financial operations.
+            </p>
+
+            <div class="security-points">
+                <div class="security-point">
+                    <span class="check-icon">✓</span>
+                    Secure authentication and access control
+                </div>
+
+                <div class="security-point">
+                    <span class="check-icon">✓</span>
+                    Reliable transaction processing
+                </div>
+
+                <div class="security-point">
+                    <span class="check-icon">✓</span>
+                    Account activity and transaction tracking
+                </div>
+            </div>
+        </div>
+
+        <div class="brand-footer">
+            © 2026 Banking System. All rights reserved.
+        </div>
+
+    </aside>
+
+    <!-- Login panel -->
+    <main class="login-panel">
+
+        <div class="login-container">
+
+            <div class="mobile-brand">
+                Banking System
+            </div>
+
+            <div class="login-heading">
+                <div class="eyebrow">Welcome back</div>
+                <h2>Sign in to your account</h2>
+                <p>Enter your registered credentials to continue.</p>
+            </div>
+
+            <!-- Authentication error -->
+            <div th:if="${param.error}"
+                 class="alert alert-danger d-flex align-items-start gap-2"
+                 role="alert">
+                <span aria-hidden="true">!</span>
+                <div>
+                    <strong>Sign-in failed.</strong><br>
+                    Invalid email or password, or your account is unavailable.
+                </div>
+            </div>
+
+            <!-- Logout confirmation -->
+            <div th:if="${param.logout}"
+                 class="alert alert-success"
+                 role="status">
+                You have been logged out successfully.
+            </div>
+
+            <form method="post" th:action="@{/login}">
+
+                <input type="hidden"
+                       th:name="${_csrf.parameterName}"
+                       th:value="${_csrf.token}">
+
+                <div class="mb-4">
+                    <label for="username" class="form-label">
+                        Email address
+                    </label>
+
+                    <input
+                            id="username"
+                            name="username"
+                            type="email"
+                            class="form-control"
+                            placeholder="you@example.com"
+                            autocomplete="username"
+                            required
+                            autofocus>
+                </div>
+
+                <div class="mb-4">
+                    <label for="password" class="form-label">
+                        Password
+                    </label>
+
+                    <div class="password-wrapper">
+                        <input
+                                id="password"
+                                name="password"
+                                type="password"
+                                class="form-control"
+                                placeholder="Enter your password"
+                                autocomplete="current-password"
+                                required>
+
+                        <button
+                                type="button"
+                                class="password-toggle"
+                                id="passwordToggle"
+                                aria-controls="password"
+                                aria-pressed="false">
+                            Show
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit"
+                        class="btn signin-btn w-100">
+                    Sign in
+                    <span class="ms-1" aria-hidden="true">→</span>
+                </button>
+
+            </form>
+
+            <div class="form-note">
+                <strong>Security notice</strong><br>
+                Your credentials are protected by the banking system's
+                authentication mechanism. Never share your password
+                with anyone.
+            </div>
+
+            <div class="login-footer">
+                Secure Banking Platform · © 2026
+            </div>
+
+        </div>
+    </main>
+
+</div>
+
+<script>
+    const passwordInput = document.getElementById("password");
+    const passwordToggle = document.getElementById("passwordToggle");
+
+    passwordToggle.addEventListener("click", function () {
+        const isPassword = passwordInput.type === "password";
+
+        passwordInput.type = isPassword ? "text" : "password";
+        passwordToggle.textContent = isPassword ? "Hide" : "Show";
+        passwordToggle.setAttribute("aria-pressed", String(isPassword));
+    });
+</script>
+
+</body>
+</html>

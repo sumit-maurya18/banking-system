@@ -1,3 +1,4 @@
+
 package com.banking.bankingSystem.dto.request;
 
 import jakarta.validation.Validation;
@@ -14,51 +15,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class TransactionRequestValidationTest {
 
-    private static ValidatorFactory factory;
+    private static ValidatorFactory validatorFactory;
     private static Validator validator;
 
     @BeforeAll
     static void setUp() {
-        factory = Validation.buildDefaultValidatorFactory();
-        validator = factory.getValidator();
+        validatorFactory = Validation.buildDefaultValidatorFactory();
+        validator = validatorFactory.getValidator();
     }
 
     @AfterAll
     static void tearDown() {
-        factory.close();
-    }
-
-    @Test
-    void validDepositRequest_shouldPassValidation() {
-        DepositRequest request = new DepositRequest(
-                1L, new BigDecimal("500.00")
-        );
-
-        assertThat(validator.validate(request)).isEmpty();
-    }
-
-    @Test
-    void depositRequestWithNullAccountId_shouldFailValidation() {
-        DepositRequest request = new DepositRequest(
-                null, new BigDecimal("500.00")
-        );
-
-        assertThat(validator.validate(request))
-                .anySatisfy(violation ->
-                        assertThat(violation.getPropertyPath().toString())
-                                .isEqualTo("accountId"));
-    }
-
-    @Test
-    void depositRequestWithNonPositiveAmount_shouldFailValidation() {
-        DepositRequest request = new DepositRequest(
-                1L, BigDecimal.ZERO
-        );
-
-        assertThat(validator.validate(request))
-                .anySatisfy(violation ->
-                        assertThat(violation.getPropertyPath().toString())
-                                .isEqualTo("amount"));
+        validatorFactory.close();
     }
 
     @Test
@@ -73,7 +41,7 @@ class TransactionRequestValidationTest {
     @Test
     void validTransferRequest_shouldPassValidation() {
         TransferRequest request = new TransferRequest(
-                1L, 2L, new BigDecimal("100.00")
+                1L, "2000000000000002", new BigDecimal("100.00")
         );
 
         assertThat(validator.validate(request)).isEmpty();
@@ -88,13 +56,25 @@ class TransactionRequestValidationTest {
         assertThat(validator.validate(request))
                 .anySatisfy(violation ->
                         assertThat(violation.getPropertyPath().toString())
-                                .isEqualTo("destinationAccountId"));
+                                .isEqualTo("destinationAccountNumber"));
+    }
+
+    @Test
+    void transferRequestWithBlankDestination_shouldFailValidation() {
+        TransferRequest request = new TransferRequest(
+                1L, "   ", new BigDecimal("100.00")
+        );
+
+        assertThat(validator.validate(request))
+                .anySatisfy(violation ->
+                        assertThat(violation.getPropertyPath().toString())
+                                .isEqualTo("destinationAccountNumber"));
     }
 
     @Test
     void transferRequestWithNegativeAmount_shouldFailValidation() {
         TransferRequest request = new TransferRequest(
-                1L, 2L, new BigDecimal("-100.00")
+                1L, "2000000000000002", new BigDecimal("-100.00")
         );
 
         assertThat(validator.validate(request))

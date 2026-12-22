@@ -1,9 +1,11 @@
-
 package com.banking.bankingSystem.controller;
 
+import com.banking.bankingSystem.dto.request.SimulationRunRequest;
 import com.banking.bankingSystem.service.simulator.SimulationRunManager;
 import com.banking.bankingSystem.service.simulator.model.SimulationRunSnapshot;
 import com.banking.bankingSystem.service.simulator.model.SimulationRunStatus;
+
+import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -24,14 +26,18 @@ public class SimulationAdminController {
     }
 
     /**
-     * Starts an asynchronous transaction simulation.
+     * Starts an asynchronous transaction simulation
+     * using the submitted run-specific configuration.
      */
     @PostMapping("/run")
-    public ResponseEntity<SimulationRunSnapshot> startSimulation() {
+    public ResponseEntity<SimulationRunSnapshot> startSimulation(
+            @Valid @RequestBody SimulationRunRequest request) {
 
         try {
             SimulationRunSnapshot snapshot =
-                    simulationRunManager.startRun();
+                    simulationRunManager.startRun(
+                            request.toConfiguration()
+                    );
 
             if (snapshot.status() == SimulationRunStatus.FAILED) {
                 return ResponseEntity
@@ -44,6 +50,12 @@ public class SimulationAdminController {
         } catch (IllegalStateException exception) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
+                    exception.getMessage()
+            );
+
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
                     exception.getMessage()
             );
         }

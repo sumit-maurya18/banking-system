@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadPoolExecutor;
 
 @Service
 public class SimulationSubmissionCoordinator {
@@ -18,28 +19,42 @@ public class SimulationSubmissionCoordinator {
 
     public SimulationSubmissionCoordinator(
             TransactionSubmissionService transactionSubmissionService,
-            SimulatorProperties simulatorProperties
-    ) {
+            SimulatorProperties simulatorProperties) {
+
         this.transactionSubmissionService = transactionSubmissionService;
         this.simulatorProperties = simulatorProperties;
     }
 
+    /**
+     * Existing submission method.
+     * Uses the configured max-in-flight value and shared executor.
+     */
     public List<TransactionExecutionResult> submitAll(
-            List<SimulatedTransactionRequest> requests
-    ) {
+            List<SimulatedTransactionRequest> requests) {
+
+        return submitAll(
+                requests,
+                simulatorProperties.getMaxInFlight(),
+                null);
+    }
+
+    /**
+     * Submits using an explicitly configured in-flight limit
+     * and the dedicated simulation executor.
+     */
+    public List<TransactionExecutionResult> submitAll(
+            List<SimulatedTransactionRequest> requests,
+            int maxInFlight,
+            ThreadPoolExecutor executor) {
 
         if (requests == null) {
             throw new IllegalArgumentException(
-                    "Transaction requests cannot be null."
-            );
+                    "Transaction requests cannot be null.");
         }
-
-        int maxInFlight = simulatorProperties.getMaxInFlight();
 
         if (maxInFlight <= 0) {
             throw new IllegalArgumentException(
-                    "Maximum in-flight transactions must be positive."
-            );
+                    "Maximum in-flight transactions must be positive.");
         }
 
         if (requests.isEmpty()) {
@@ -58,7 +73,7 @@ public class SimulationSubmissionCoordinator {
 
         while (completedCount < requests.size()) {
 
-            // Fill the sliding window.
+            // Fill the bounded sliding submission window.
             while (nextRequestIndex < requests.size()
                     && inFlight.size() < maxInFlight) {
 
@@ -67,35 +82,36 @@ public class SimulationSubmissionCoordinator {
                 CompletableFuture<TransactionExecutionResult> future;
 
                 try {
-                    future = transactionSubmissionService.submit(
-                            requests.get(index)
-                    );
+                    future = executor == null
+                            ? transactionSubmissionService.submit(
+                            requests.get(index))
+                            : transactionSubmissionService.submit(
+                            requests.get(index),
+                            executor);
 
                     if (future == null) {
                         throw new IllegalStateException(
-                                "Transaction submission returned a null future."
-                        );
+                                "Transaction submission returned a null future.");
                     }
 
                 } catch (RuntimeException exception) {
 
-                    // Track synchronous submission failures as completed
-                    // exceptionally, rather than abandoning in-flight work.
+                    // Track synchronous failures without abandoning
+                    // transactions that are already in flight.
                     future = CompletableFuture.failedFuture(exception);
                 }
 
                 inFlight.add(new PendingSubmission(index, future));
             }
 
-            // Wait for at least one future to complete.
-            // Exceptional completion must not interrupt coordination.
+            // Wait until at least one submitted transaction completes.
             CompletableFuture.anyOf(
                     inFlight.stream()
                             .map(PendingSubmission::future)
                             .toArray(CompletableFuture[]::new)
             ).handle((ignored, exception) -> null).join();
 
-            // Collect every completed future.
+            // Collect every completed transaction.
             var iterator = inFlight.iterator();
 
             while (iterator.hasNext()) {
@@ -110,8 +126,6 @@ public class SimulationSubmissionCoordinator {
 
                     } catch (RuntimeException exception) {
 
-                        // Preserve the first failure and retain subsequent
-                        // failures for diagnostics.
                         if (firstFailure == null) {
                             firstFailure = exception;
                         } else {
@@ -125,13 +139,11 @@ public class SimulationSubmissionCoordinator {
             }
         }
 
-        // All submitted work has now completed.
-        // Only now propagate an exceptional simulation result.
+        // Propagate exceptional completion only after all submissions finish.
         if (firstFailure != null) {
             throw new IllegalStateException(
                     "One or more transaction submissions failed exceptionally.",
-                    firstFailure
-            );
+                    firstFailure);
         }
 
         return List.of(results);
@@ -139,7 +151,6 @@ public class SimulationSubmissionCoordinator {
 
     private record PendingSubmission(
             int index,
-            CompletableFuture<TransactionExecutionResult> future
-    ) {
+            CompletableFuture<TransactionExecutionResult> future) {
     }
 }

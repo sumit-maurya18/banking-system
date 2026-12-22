@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -38,10 +39,27 @@ public class TransactionProcessingService {
     // ASYNCHRONOUS DEPOSIT
     // --------------------------------------------------
 
+    // Existing customer-facing method.
+    // Uses the shared production transaction executor.
     public CompletableFuture<Transaction> depositAsync(
             String idempotencyKey,
             Long accountId,
             BigDecimal amount
+    ) {
+        return depositAsync(
+                idempotencyKey,
+                accountId,
+                amount,
+                transactionExecutor
+        );
+    }
+
+    // Executor-aware method for simulator and benchmark workloads.
+    public CompletableFuture<Transaction> depositAsync(
+            String idempotencyKey,
+            Long accountId,
+            BigDecimal amount,
+            ThreadPoolExecutor executor
     ) {
         return submitTransaction(
                 () -> idempotencyCoordinator.deposit(
@@ -50,7 +68,8 @@ public class TransactionProcessingService {
                         amount
                 ),
                 "DEPOSIT",
-                String.valueOf(accountId)
+                String.valueOf(accountId),
+                executor
         );
     }
 
@@ -58,10 +77,26 @@ public class TransactionProcessingService {
     // ASYNCHRONOUS WITHDRAWAL
     // --------------------------------------------------
 
+    // Existing customer-facing method.
     public CompletableFuture<Transaction> withdrawAsync(
             String idempotencyKey,
             Long accountId,
             BigDecimal amount
+    ) {
+        return withdrawAsync(
+                idempotencyKey,
+                accountId,
+                amount,
+                transactionExecutor
+        );
+    }
+
+    // Executor-aware method for simulator and benchmark workloads.
+    public CompletableFuture<Transaction> withdrawAsync(
+            String idempotencyKey,
+            Long accountId,
+            BigDecimal amount,
+            ThreadPoolExecutor executor
     ) {
         return submitTransaction(
                 () -> idempotencyCoordinator.withdraw(
@@ -70,7 +105,8 @@ public class TransactionProcessingService {
                         amount
                 ),
                 "WITHDRAWAL",
-                String.valueOf(accountId)
+                String.valueOf(accountId),
+                executor
         );
     }
 
@@ -78,11 +114,29 @@ public class TransactionProcessingService {
     // ASYNCHRONOUS ACCOUNT-TO-ACCOUNT TRANSFER
     // --------------------------------------------------
 
+    // Existing customer-facing method.
     public CompletableFuture<Transaction> transferAsync(
             String idempotencyKey,
             Long sourceAccountId,
             Long destinationAccountId,
             BigDecimal amount
+    ) {
+        return transferAsync(
+                idempotencyKey,
+                sourceAccountId,
+                destinationAccountId,
+                amount,
+                transactionExecutor
+        );
+    }
+
+    // Executor-aware method for simulator and benchmark workloads.
+    public CompletableFuture<Transaction> transferAsync(
+            String idempotencyKey,
+            Long sourceAccountId,
+            Long destinationAccountId,
+            BigDecimal amount,
+            ThreadPoolExecutor executor
     ) {
         return submitTransaction(
                 () -> idempotencyCoordinator.transfer(
@@ -93,19 +147,40 @@ public class TransactionProcessingService {
                 ),
                 "TRANSFER",
                 "source=" + sourceAccountId
-                        + ",destination=" + destinationAccountId
+                        + ",destination=" + destinationAccountId,
+                executor
         );
     }
 
     // --------------------------------------------------
-    // TRANSACTION SUBMISSION AND MDC PROPAGATION
+    // TRANSACTION SUBMISSION
     // --------------------------------------------------
 
+    // Backward-compatible internal method.
+    // Existing callers continue using the shared executor.
     private CompletableFuture<Transaction> submitTransaction(
             TransactionTask task,
             String operation,
             String accountRef
     ) {
+        return submitTransaction(
+                task,
+                operation,
+                accountRef,
+                transactionExecutor
+        );
+    }
+
+    // Executor-aware submission method.
+    // All transaction execution paths use this implementation.
+    private CompletableFuture<Transaction> submitTransaction(
+            TransactionTask task,
+            String operation,
+            String accountRef,
+            ThreadPoolExecutor executor
+    ) {
+        Objects.requireNonNull(task, "Transaction task cannot be null.");
+        Objects.requireNonNull(executor, "Transaction executor cannot be null.");
 
         // Capture the submitting thread's context.
         // This preserves simulationId and other request context.
@@ -268,7 +343,7 @@ public class TransactionProcessingService {
                     }
                 }
 
-            }, transactionExecutor);
+            }, executor);
 
         } catch (RejectedExecutionException exception) {
 

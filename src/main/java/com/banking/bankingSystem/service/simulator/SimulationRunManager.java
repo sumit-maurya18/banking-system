@@ -5,23 +5,27 @@ import com.banking.bankingSystem.entity.SimulationRun;
 import com.banking.bankingSystem.repository.SimulationRunRepository;
 import com.banking.bankingSystem.service.simulator.model.SimulationExecutorConfiguration;
 import com.banking.bankingSystem.service.simulator.model.SimulationReport;
+import com.banking.bankingSystem.service.simulator.model.SimulationRunConfiguration;
 import com.banking.bankingSystem.service.simulator.model.SimulationRunSnapshot;
 import com.banking.bankingSystem.service.simulator.model.SimulationRunStatus;
+
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import org.slf4j.MDC;
-import java.util.Map;
-
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
 public class SimulationRunManager {
@@ -31,13 +35,12 @@ public class SimulationRunManager {
     private final SimulationRunRepository simulationRunRepository;
     private final Executor simulationRunnerExecutor;
     private final SimulatorFixtureService simulatorFixtureService;
-    private final ThreadPoolExecutor transactionExecutor;
-    private final int transactionQueueCapacity;
 
-    /*
-     * Shared execution guard.
-     * Prevents a simulation and fixture reset from running simultaneously.
-     */
+    private final int defaultCorePoolSize;
+    private final int defaultMaxPoolSize;
+    private final int defaultQueueCapacity;
+    private final long defaultKeepAliveSeconds;
+
     private final AtomicBoolean simulationRunning = new AtomicBoolean(false);
 
     public SimulationRunManager(
@@ -47,28 +50,63 @@ public class SimulationRunManager {
             @Qualifier("simulationRunnerExecutor")
             Executor simulationRunnerExecutor,
             SimulatorFixtureService simulatorFixtureService,
-            @Qualifier("transactionExecutor")
-            ThreadPoolExecutor transactionExecutor,
-            @Value("${banking.transaction.executor.queue-capacity:100}")
-            int transactionQueueCapacity) {
+            @Value("${banking.simulator.executor.core-pool-size:5}")
+            int defaultCorePoolSize,
+            @Value("${banking.simulator.executor.max-pool-size:5}")
+            int defaultMaxPoolSize,
+            @Value("${banking.simulator.executor.queue-capacity:100}")
+            int defaultQueueCapacity,
+            @Value("${banking.simulator.executor.keep-alive-seconds:60}")
+            long defaultKeepAliveSeconds) {
 
         this.simulationService = simulationService;
         this.simulatorProperties = simulatorProperties;
         this.simulationRunRepository = simulationRunRepository;
         this.simulationRunnerExecutor = simulationRunnerExecutor;
         this.simulatorFixtureService = simulatorFixtureService;
-        this.transactionExecutor = transactionExecutor;
-        this.transactionQueueCapacity = transactionQueueCapacity;
+
+        this.defaultCorePoolSize = defaultCorePoolSize;
+        this.defaultMaxPoolSize = defaultMaxPoolSize;
+        this.defaultQueueCapacity = defaultQueueCapacity;
+        this.defaultKeepAliveSeconds = defaultKeepAliveSeconds;
+
+        validateDefaultExecutorConfiguration();
     }
 
     /**
-     * Starts an asynchronous simulation run.
+     * Starts a simulation using application-configured defaults.
      */
     public SimulationRunSnapshot startRun() {
+
+        SimulationExecutorConfiguration executorConfiguration =
+                getDefaultExecutorConfiguration();
+
+        SimulationRunConfiguration configuration =
+                new SimulationRunConfiguration(
+                        simulatorProperties.getTotalTransactions(),
+                        simulatorProperties.getFixtureAccountCount(),
+                        simulatorProperties.getInitialBalance(),
+                        executorConfiguration
+                );
+
+        return startRun(configuration);
+    }
+
+    /**
+     * Starts a simulation using the supplied run-specific configuration.
+     */
+    public SimulationRunSnapshot startRun(
+            SimulationRunConfiguration configuration) {
 
         if (!simulatorProperties.isEnabled()) {
             throw new IllegalStateException(
                     "Transaction simulator is disabled."
+            );
+        }
+
+        if (configuration == null) {
+            throw new IllegalArgumentException(
+                    "Simulation configuration is required."
             );
         }
 
@@ -81,35 +119,29 @@ public class SimulationRunManager {
         try {
             String runId = UUID.randomUUID().toString();
 
-            int requestedTransactions =
-                    simulatorProperties.getTotalTransactions();
-
             SimulationExecutorConfiguration executorConfiguration =
-                    getExecutorConfiguration();
+                    configuration.executorConfiguration();
 
             SimulationRunSnapshot queuedRun = new SimulationRunSnapshot(
                     runId,
                     SimulationRunStatus.QUEUED,
-                    requestedTransactions,
+                    configuration.totalTransactions(),
                     null,
                     null,
                     null,
                     null,
-                    executorConfiguration
+                    executorConfiguration,
+                    configuration.fixtureAccountCount(),
+                    configuration.initialBalance()
             );
 
-            // Persist the run before submitting asynchronous execution.
             simulationRunRepository.save(
                     SimulationRun.fromSnapshot(queuedRun)
             );
 
             try {
                 simulationRunnerExecutor.execute(
-                        () -> executeRun(
-                                runId,
-                                requestedTransactions,
-                                executorConfiguration
-                        )
+                        () -> executeRun(runId, configuration)
                 );
 
             } catch (RuntimeException submissionException) {
@@ -124,12 +156,14 @@ public class SimulationRunManager {
                         new SimulationRunSnapshot(
                                 runId,
                                 SimulationRunStatus.FAILED,
-                                requestedTransactions,
+                                configuration.totalTransactions(),
                                 null,
                                 Instant.now(),
                                 null,
                                 failureMessage,
-                                executorConfiguration
+                                executorConfiguration,
+                                configuration.fixtureAccountCount(),
+                                configuration.initialBalance()
                         );
 
                 try {
@@ -138,7 +172,6 @@ public class SimulationRunManager {
                     submissionException.addSuppressed(persistenceException);
                     throw submissionException;
                 } finally {
-                    // Release the guard even if failure persistence throws.
                     simulationRunning.set(false);
                 }
 
@@ -148,14 +181,13 @@ public class SimulationRunManager {
             return queuedRun;
 
         } catch (RuntimeException exception) {
-            // Also covers initial persistence and submission failures.
             simulationRunning.set(false);
             throw exception;
         }
     }
 
     /**
-     * Explicitly resets simulator fixture account balances.
+     * Resets simulator fixture account balances.
      */
     public int resetFixtures() {
 
@@ -168,60 +200,69 @@ public class SimulationRunManager {
 
         try {
             return simulatorFixtureService.resetFixtures();
-
         } finally {
             simulationRunning.set(false);
         }
     }
 
     /**
-     * Executes the simulation asynchronously.
+     * Executes a simulation using its own bounded transaction executor.
      */
     private void executeRun(
             String runId,
-            int requestedTransactions,
-            SimulationExecutorConfiguration executorConfiguration) {
+            SimulationRunConfiguration configuration) {
 
         Instant startedAt = null;
+        ThreadPoolExecutor simulationExecutor = null;
 
-        // Preserve any MDC context already present on the simulation runner.
         Map<String, String> previousContext = MDC.getCopyOfContextMap();
 
         try {
-            // Attach this simulation's unique ID to the execution context.
             MDC.put("simulationId", runId);
 
             startedAt = Instant.now();
+
+            SimulationExecutorConfiguration executorConfiguration =
+                    configuration.executorConfiguration();
 
             SimulationRunSnapshot runningRun =
                     new SimulationRunSnapshot(
                             runId,
                             SimulationRunStatus.RUNNING,
-                            requestedTransactions,
+                            configuration.totalTransactions(),
                             startedAt,
                             null,
                             null,
                             null,
-                            executorConfiguration
+                            executorConfiguration,
+                            configuration.fixtureAccountCount(),
+                            configuration.initialBalance()
                     );
 
             saveSnapshot(runningRun);
 
-            // TransactionProcessingService will capture simulationId
-            // when TransactionSubmissionService submits each transaction.
-            SimulationReport report =
-                    simulationService.runSimulation();
+            simulationExecutor = createSimulationExecutor(
+                    runId,
+                    executorConfiguration
+            );
+
+            SimulationReport report = simulationService.runSimulation(
+                    configuration,
+                    simulationExecutor
+            );
 
             SimulationRunSnapshot completedRun =
                     new SimulationRunSnapshot(
                             runId,
                             SimulationRunStatus.COMPLETED,
-                            requestedTransactions,
+                            configuration.totalTransactions(),
                             startedAt,
                             Instant.now(),
                             report,
                             null,
-                            executorConfiguration
+                            executorConfiguration,
+                            configuration.fixtureAccountCount(),
+                            configuration.initialBalance()
                     );
 
             saveSnapshot(completedRun);
@@ -232,55 +273,111 @@ public class SimulationRunManager {
                     new SimulationRunSnapshot(
                             runId,
                             SimulationRunStatus.FAILED,
-                            requestedTransactions,
+                            configuration.totalTransactions(),
                             startedAt,
                             Instant.now(),
                             null,
                             getFailureMessage(exception),
-                            executorConfiguration
+                            configuration.executorConfiguration(),
+                            configuration.fixtureAccountCount(),
+                            configuration.initialBalance()
                     );
 
             saveSnapshot(failedRun);
 
         } finally {
 
-            // Prevent simulation context from leaking into reused threads.
+            shutdownSimulationExecutor(simulationExecutor);
+
             MDC.clear();
 
-            // Restore the runner's original context.
             if (previousContext != null) {
                 MDC.setContextMap(previousContext);
             }
 
-            // Always release the execution slot.
             simulationRunning.set(false);
         }
     }
 
-    /**
-     * Captures the actual production transaction executor configuration.
-     */
-    private SimulationExecutorConfiguration getExecutorConfiguration() {
+    private ThreadPoolExecutor createSimulationExecutor(
+            String runId,
+            SimulationExecutorConfiguration configuration) {
 
+        AtomicInteger threadNumber = new AtomicInteger(1);
+
+        ThreadFactory threadFactory = task -> {
+            Thread thread = new Thread(
+                    task,
+                    "bank-simulation-" + runId + "-"
+                            + threadNumber.getAndIncrement()
+            );
+            thread.setDaemon(false);
+            return thread;
+        };
+
+        return new ThreadPoolExecutor(
+                configuration.corePoolSize(),
+                configuration.maxPoolSize(),
+                configuration.keepAliveSeconds(),
+                TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(configuration.queueCapacity()),
+                threadFactory,
+                new ThreadPoolExecutor.AbortPolicy()
+        );
+    }
+
+    private void shutdownSimulationExecutor(
+            ThreadPoolExecutor executor) {
+
+        if (executor == null) {
+            return;
+        }
+
+        executor.shutdown();
+
+        try {
+            if (!executor.awaitTermination(30, TimeUnit.SECONDS)) {
+                executor.shutdownNow();
+
+                if (!executor.awaitTermination(30, TimeUnit.SECONDS)) {
+                    // The executor could not terminate within the timeout.
+                    // Its threads are daemon-independent and shutdown was requested.
+                }
+            }
+        } catch (InterruptedException exception) {
+            executor.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private SimulationExecutorConfiguration getDefaultExecutorConfiguration() {
         return new SimulationExecutorConfiguration(
-                transactionExecutor.getCorePoolSize(),
-                transactionExecutor.getMaximumPoolSize(),
-                transactionQueueCapacity,
-                transactionExecutor.getKeepAliveTime(TimeUnit.SECONDS),
+                defaultCorePoolSize,
+                defaultMaxPoolSize,
+                defaultQueueCapacity,
+                defaultKeepAliveSeconds,
                 simulatorProperties.getMaxInFlight()
         );
     }
 
-    private String getFailureMessage(Throwable exception) {
+    private void validateDefaultExecutorConfiguration() {
 
+        if (defaultCorePoolSize <= 0
+                || defaultMaxPoolSize < defaultCorePoolSize
+                || defaultQueueCapacity <= 0
+                || defaultKeepAliveSeconds < 0) {
+            throw new IllegalArgumentException(
+                    "Invalid default simulation executor configuration."
+            );
+        }
+    }
+
+    private String getFailureMessage(Throwable exception) {
         return exception.getMessage() != null
                 ? exception.getMessage()
                 : exception.getClass().getSimpleName();
     }
 
-    /**
-     * Updates the persisted simulation run.
-     */
     private void saveSnapshot(SimulationRunSnapshot snapshot) {
 
         SimulationRun run = simulationRunRepository.findById(
@@ -294,11 +391,7 @@ public class SimulationRunManager {
         simulationRunRepository.save(run);
     }
 
-    /**
-     * Retrieves a simulation run by ID.
-     */
     public Optional<SimulationRunSnapshot> getRun(String runId) {
-
         return simulationRunRepository.findById(runId)
                 .map(SimulationRun::toSnapshot);
     }

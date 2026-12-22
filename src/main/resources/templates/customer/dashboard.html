@@ -1,0 +1,333 @@
+
+<!DOCTYPE html>
+<html lang="en"
+      xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <th:block th:replace="~{fragments/head :: head('Customer Dashboard')}"></th:block>
+</head>
+
+<body>
+
+<div th:replace="~{fragments/navbar :: navbar('Customer')}"></div>
+
+<main class="bank-container">
+
+    <!-- Dashboard Heading -->
+    <section class="customer-dashboard-heading">
+        <div>
+            <span class="customer-eyebrow">CUSTOMER PORTAL</span>
+            <h1>Account Overview</h1>
+            <p>Manage your accounts, monitor balances and access banking services.</p>
+        </div>
+
+        <button type="button"
+                class="bank-btn bank-btn-secondary"
+                id="refreshDashboardButton">
+            <i class="bi bi-arrow-clockwise"></i>
+            Refresh
+        </button>
+    </section>
+
+    <!-- Dashboard Message -->
+    <div id="dashboardMessage"
+         class="bank-alert"
+         role="alert"
+         hidden>
+    </div>
+
+    <!-- Account Metrics -->
+    <section class="bank-metrics">
+
+        <article class="bank-metric">
+            <div class="bank-metric-label">Total Accounts</div>
+            <h2 class="bank-metric-value" id="totalAccounts">0</h2>
+            <div class="bank-metric-caption">Your linked bank accounts</div>
+        </article>
+
+        <article class="bank-metric">
+            <div class="bank-metric-label">Total Balance</div>
+            <h2 class="bank-metric-value" id="totalBalance">₹0.00</h2>
+            <div class="bank-metric-caption">Combined account balance</div>
+        </article>
+
+        <article class="bank-metric">
+            <div class="bank-metric-label">Active Accounts</div>
+            <h2 class="bank-metric-value" id="activeAccounts">0</h2>
+            <div class="bank-metric-caption">Accounts currently active</div>
+        </article>
+
+    </section>
+
+    <!-- Accounts -->
+    <section class="bank-card bank-section-spacing">
+
+        <div class="customer-section-heading">
+            <div>
+                <h2 class="bank-card-title">My Accounts</h2>
+                <p class="bank-card-description">
+                    View your account numbers, types, balances and current status.
+                </p>
+            </div>
+        </div>
+
+        <div id="accountsLoading" class="bank-empty-state">
+            Loading accounts...
+        </div>
+
+        <div class="bank-table-wrapper" id="accountsTableWrapper" hidden>
+            <table class="bank-table">
+                <thead>
+                <tr>
+                    <th>Account Number</th>
+                    <th>Account Type</th>
+                    <th>Available Balance</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+                </thead>
+
+                <tbody id="accountsTableBody"></tbody>
+            </table>
+        </div>
+
+        <div id="accountsEmpty" class="bank-empty-state" hidden>
+            No accounts found.
+        </div>
+
+    </section>
+
+    <!-- Banking Services -->
+    <section class="bank-card bank-section-spacing">
+
+        <h2 class="bank-card-title">Banking Services</h2>
+
+        <p class="bank-card-description">
+            Select an operation to perform a banking transaction.
+        </p>
+
+        <div class="customer-service-grid">
+
+            <button type="button"
+                    class="customer-service-button"
+                    data-operation="deposit">
+                <span class="customer-service-icon">
+                    <i class="bi bi-plus-circle"></i>
+                </span>
+                <span>
+                    <strong>Deposit</strong>
+                    <small>Add money to your account</small>
+                </span>
+            </button>
+
+            <button type="button"
+                    class="customer-service-button"
+                    data-operation="withdraw">
+                <span class="customer-service-icon">
+                    <i class="bi bi-dash-circle"></i>
+                </span>
+                <span>
+                    <strong>Withdraw</strong>
+                    <small>Withdraw money from your account</small>
+                </span>
+            </button>
+
+            <button type="button"
+                    class="customer-service-button"
+                    data-operation="transfer">
+                <span class="customer-service-icon">
+                    <i class="bi bi-arrow-left-right"></i>
+                </span>
+                <span>
+                    <strong>Transfer</strong>
+                    <small>Transfer between your accounts</small>
+                </span>
+            </button>
+
+        </div>
+
+    </section>
+
+    <!-- Transaction History -->
+    <section class="bank-card bank-section-spacing">
+
+        <h2 class="bank-card-title">Transaction History</h2>
+
+        <p class="bank-card-description">
+            Select an account to view its transaction history.
+        </p>
+
+        <div class="customer-history-controls">
+
+            <div class="bank-form-group">
+                <label for="historyAccount"
+                       class="bank-form-label">
+                    Select Account
+                </label>
+
+                <select id="historyAccount"
+                        class="bank-form-control">
+                    <option value="">Select an account</option>
+                </select>
+            </div>
+
+            <button type="button"
+                    class="bank-btn bank-btn-primary"
+                    id="loadHistoryButton">
+                View Transactions
+            </button>
+
+        </div>
+
+        <div id="historyMessage"
+             class="bank-alert"
+             role="alert"
+             hidden>
+        </div>
+
+        <div id="historyLoading" class="bank-empty-state" hidden>
+            Loading transactions...
+        </div>
+
+        <div class="bank-table-wrapper" id="historyTableWrapper" hidden>
+            <table class="bank-table">
+                <thead>
+                <tr>
+                    <th>Transaction ID</th>
+                    <th>Type</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Created At</th>
+                    <th>Completed At</th>
+                </tr>
+                </thead>
+
+                <tbody id="historyTableBody"></tbody>
+            </table>
+        </div>
+
+        <div id="historyEmpty" class="bank-empty-state" hidden>
+            No transactions found for this account.
+        </div>
+
+    </section>
+
+    <!-- Transaction Modal -->
+    <div class="customer-modal-backdrop"
+         id="transactionModal"
+         hidden>
+
+        <section class="customer-modal"
+                 role="dialog"
+                 aria-modal="true"
+                 aria-labelledby="transactionModalTitle">
+
+            <div class="customer-modal-heading">
+
+                <div>
+                    <h2 id="transactionModalTitle">Transaction</h2>
+                    <p id="transactionModalDescription">
+                        Enter transaction details.
+                    </p>
+                </div>
+
+                <button type="button"
+                        class="customer-modal-close"
+                        id="closeTransactionModal"
+                        aria-label="Close">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+
+            </div>
+
+            <div id="transactionMessage"
+                 class="bank-alert"
+                 role="alert"
+                 hidden>
+            </div>
+
+            <form id="transactionForm">
+
+                <div class="bank-form-group">
+                    <label for="transactionAccount"
+                           class="bank-form-label">
+                        Source Account
+                    </label>
+
+                    <select id="transactionAccount"
+                            class="bank-form-control"
+                            required>
+                        <option value="">Select account</option>
+                    </select>
+                </div>
+
+                <div class="bank-form-group"
+                     id="destinationAccountGroup"
+                     hidden>
+
+                    <label for="destinationAccount"
+                           class="bank-form-label">
+                        Destination Account
+                    </label>
+
+                    <input
+                            type="text"
+                            id="destinationAccount"
+                            class="bank-form-control"
+                            placeholder="Enter recipient account number"
+                            maxlength="20"
+                            autocomplete="off"
+                            required
+                    >
+                </div>
+
+                <div class="bank-form-group">
+                    <label for="transactionAmount"
+                           class="bank-form-label">
+                        Amount (INR)
+                    </label>
+
+                    <input type="number"
+                           id="transactionAmount"
+                           class="bank-form-control"
+                           min="0.01"
+                           max="99999999999999999"
+                           step="0.01"
+                           placeholder="Enter amount"
+                           required>
+                </div>
+
+                <div class="customer-modal-actions">
+
+                    <button type="button"
+                            class="bank-btn bank-btn-secondary"
+                            id="cancelTransactionButton">
+                        Cancel
+                    </button>
+
+                    <button type="submit"
+                            class="bank-btn bank-btn-primary"
+                            id="submitTransactionButton">
+                        Submit Transaction
+                    </button>
+
+                </div>
+
+            </form>
+
+        </section>
+
+    </div>
+
+    <footer class="bank-footer">
+        Multi-Threaded Banking Transaction Processing System
+    </footer>
+
+</main>
+
+<div th:replace="~{fragments/scripts :: scripts}"></div>
+
+<script th:src="@{/js/customer-dashboard.js}"></script>
+
+</body>
+</html>
