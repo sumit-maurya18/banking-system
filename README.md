@@ -50,136 +50,64 @@ System capabilities:
 
 ## 4. Project Structure
 
+The application follows a layered monolithic structure. The main source packages are:
+
 ```text
 banking-system/
-â”‚
-â”œâ”€â”€ .git/
-â”œâ”€â”€ .idea/
-â”œâ”€â”€ .mvn/
-â”œâ”€â”€ database/
-â”œâ”€â”€ docs/
-â”‚   â”œâ”€â”€ database-design.md
-â”‚   â””â”€â”€ erd.md
-â”‚
-â”œâ”€â”€ src/
-â”‚   â”œâ”€â”€ main/
-â”‚   â”‚   â”œâ”€â”€ java/
-â”‚   â”‚   â”‚   â””â”€â”€ com/
-â”‚   â”‚   â”‚       â””â”€â”€ banking/
-â”‚   â”‚   â”‚           â””â”€â”€ bankingSystem/
-â”‚   â”‚   â”‚               â”œâ”€â”€ BankingSystemApplication.java
-â”‚   â”‚   â”‚               â”‚
-â”‚   â”‚   â”‚               â”œâ”€â”€ config/
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ SimulatorExecutorConfig.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ SimulatorProperties.java
-â”‚   â”‚   â”‚               â”‚   â””â”€â”€ TransactionExecutorConfig.java
-â”‚   â”‚   â”‚               â”‚
-â”‚   â”‚   â”‚               â”œâ”€â”€ controller/
-â”‚   â”‚   â”‚               â”‚   â””â”€â”€ SimulationAdminController.java
-â”‚   â”‚   â”‚               â”œâ”€â”€ dto/
-â”‚   â”‚   â”‚               â”‚
-â”‚   â”‚   â”‚               â”œâ”€â”€ entity/
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ Account.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ Customer.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ FailedTransaction.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ SecurityEvent.java
-â”‚   â”‚   â”‚               â”‚   â””â”€â”€ SimulationRun.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ Transaction.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ TransactionAudit.java
-â”‚   â”‚   â”‚               â”‚   â””â”€â”€ User.java
-â”‚   â”‚   â”‚               â”‚
-â”‚   â”‚   â”‚               â”œâ”€â”€ enums/
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ AccountStatus.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ AccountType.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ SecurityEventOutcome.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ TransactionStatus.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ TransactionType.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ UserRole.java
-â”‚   â”‚   â”‚               â”‚   â””â”€â”€ UserStatus.java
-â”‚   â”‚   â”‚               â”‚
-â”‚   â”‚   â”‚               â”œâ”€â”€ exceptions/
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ AccountNotActiveException.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ AccountNotFoundException.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ AccountOwnershipException.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ GlobalExceptionHandler.java
-â”‚   â”‚   â”‚               â”‚   â””â”€â”€ InvalidTransactionAmountException.java
-â”‚   â”‚   â”‚               â”‚
-â”‚   â”‚   â”‚               â”œâ”€â”€ repository/
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ AccountRepository.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ CustomerRepository.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ FailedTransactionRepository.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ SecurityEventRepository.java
-â”‚   â”‚   â”‚               â”‚   â””â”€â”€ SimulationRunRepository.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ TransactionAuditRepository.java
-â”‚   â”‚   â”‚               â”‚   â”œâ”€â”€ TransactionRepository.java
-â”‚   â”‚   â”‚               â”‚   â””â”€â”€ UserRepository.java
-â”‚   â”‚   â”‚               â”‚
-â”‚   â”‚   â”‚               â””â”€â”€ service/
-â”‚   â”‚   â”‚                   â”œâ”€â”€ AccountService.java
-â”‚   â”‚   â”‚                   â”œâ”€â”€ TransactionAuditService.java
-â”‚   â”‚   â”‚                   â”œâ”€â”€ TransactionProcessingService.java
-â”‚   â”‚   â”‚                   â”œâ”€â”€ TransactionService.java
-â”‚   â”‚   â”‚                   â”‚
-â”‚   â”‚   â”‚                   â””â”€â”€ implementation/
-â”‚   â”‚   â”‚                       â”œâ”€â”€ AccountServiceImplementation.java
-â”‚   â”‚   â”‚                       â”œâ”€â”€ TransactionAuditServiceImplementation.java
-â”‚   â”‚   â”‚                       â””â”€â”€ TransactionServiceImplementation.java
-â”‚   â”‚   â”‚
-â”‚   â”‚   â””â”€â”€ resources/
-â”‚   â”‚       â”œâ”€â”€ static/
-â”‚   â”‚       â”œâ”€â”€ templates/
-â”‚   â”‚       â”œâ”€â”€ application.properties
-â”‚   â”‚       â””â”€â”€ schema.sql
-â”‚   â”‚
-â”‚   â””â”€â”€ test/
-â”‚       â””â”€â”€ java/
-â”‚           â””â”€â”€ com/
-â”‚               â””â”€â”€ banking/
-â”‚                   â””â”€â”€ bankingSystem/
-â”‚                       â”œâ”€â”€ BankingSystemApplicationTests.java
-â”‚                       â”‚
-â”‚                       â”œâ”€â”€ config/
-â”‚                       â”‚   â””â”€â”€ TransactionExecutorConfigTest.java
-â”‚                       â”‚
-â”‚                       â”œâ”€â”€ entity/
-â”‚                       â”‚   â”œâ”€â”€ EntityPersistenceTest.java
-â”‚                       â”‚   â””â”€â”€ EntityValidationTest.java
-â”‚                       â”‚
-â”‚                       â”œâ”€â”€ exceptions/
-â”‚                       â”‚   â””â”€â”€ GlobalExceptionHandlerTest.java
-â”‚                       â”‚
-â”‚                       â”œâ”€â”€ repository/
-â”‚                       â”‚   â”œâ”€â”€ AccountRepositoryTest.java
-â”‚                       â”‚   â”œâ”€â”€ CustomerRepositoryTest.java
-â”‚                       â”‚   â”œâ”€â”€ FailedTransactionRepositoryTest.java
-â”‚                       â”‚   â”œâ”€â”€ SecurityEventRepositoryTest.java
-â”‚                       â”‚   â”œâ”€â”€ TransactionAuditRepositoryTest.java
-â”‚                       â”‚   â”œâ”€â”€ TransactionRepositoryTest.java
-â”‚                       â”‚   â””â”€â”€ UserRepositoryTest.java
-â”‚                       â”‚
-â”‚                       â””â”€â”€ service/
-â”‚                           â”œâ”€â”€ AccountConcurrencyIntegrationTest.java
-â”‚                           â”œâ”€â”€ TransactionProcessingConcurrencyIntegrationTest.java
-â”‚                           â”œâ”€â”€ TransactionProcessingServiceTest.java
-â”‚                           â”œâ”€â”€ TransactionRollbackIntegrationTest.java
-â”‚                           â”‚
-â”‚                           â””â”€â”€ implementation/
-â”‚                               â”œâ”€â”€ AccountServiceImplementationTest.java
-â”‚                               â”œâ”€â”€ TransactionAuditServiceImplementationTest.java
-â”‚                               â”œâ”€â”€ TransactionServiceImplementationTest.java
-â”‚                               â””â”€â”€ TransactionServiceIntegrationTest.java
-â”‚
-â”œâ”€â”€ target/                  # Generated Maven build output
-â”œâ”€â”€ .env
-â”œâ”€â”€ .gitattributes
-â”œâ”€â”€ .gitignore
-â”œâ”€â”€ banking-system.iml
-â”œâ”€â”€ classpath.txt
-â”œâ”€â”€ HELP.md
-â”œâ”€â”€ mvnw
-â”œâ”€â”€ mvnw.cmd
-â”œâ”€â”€ pom.xml
-â””â”€â”€ README.md
+├── docs/
+│   ├── database-design.md
+│   ├── erd.md
+│   ├── performance-benchmark.md
+│   ├── sample-logs.md
+│   └── sql-reporting.md
+├── src/
+│   ├── main/
+│   │   ├── java/com/banking/bankingSystem/
+│   │   │   ├── config/
+│   │   │   ├── controller/
+│   │   │   │   ├── admin/
+│   │   │   │   └── api/
+│   │   │   ├── dto/
+│   │   │   │   ├── reporting/
+│   │   │   │   ├── request/
+│   │   │   │   └── response/
+│   │   │   ├── entity/
+│   │   │   ├── enums/
+│   │   │   ├── exceptions/
+│   │   │   ├── repository/
+│   │   │   │   └── reporting/
+│   │   │   ├── security/
+│   │   │   └── service/
+│   │   │       ├── idempotency/
+│   │   │       ├── implementation/
+│   │   │       ├── reporting/
+│   │   │       └── simulator/
+│   │   └── resources/
+│   │       ├── static/
+│   │       │   ├── css/
+│   │       │   └── js/
+│   │       ├── templates/
+│   │       │   ├── admin/
+│   │       │   ├── customer/
+│   │       │   └── fragments/
+│   │       ├── application.properties
+│   │       ├── logback-spring.xml
+│   │       └── schema.sql
+│   └── test/java/com/banking/bankingSystem/
+│       ├── config/
+│       ├── controller/
+│       ├── dto/
+│       ├── entity/
+│       ├── exceptions/
+│       ├── repository/
+│       ├── security/
+│       └── service/
+├── .gitignore
+├── .mvn/
+├── mvnw
+├── mvnw.cmd
+├── pom.xml
+└── README.md
 ```
 
 ## 5. Prerequisites
@@ -189,9 +117,9 @@ Install the following software before running the application:
 - JDK 25
 - PostgreSQL 18
 - Git
-- IntelliJ IDEA or another Java IDE
+- IntelliJ IDEA or another Java IDE (optional)
 
-Maven can also be executed using the included Maven Wrapper.
+Maven can be executed using the included Maven Wrapper.
 
 Verify the installations:
 
@@ -203,75 +131,97 @@ git --version
 
 ## 6. Database Setup
 
-The application uses PostgreSQL as its relational database.
+The application uses PostgreSQL. The database schema must be created before the application starts.
 
-### Step 1: Create the application user
+### Step 1: Create the application user and database
 
-Log in to PostgreSQL as an administrator and execute:
-
-```sql
-CREATE USER banking_app WITH LOGIN PASSWORD 'your_password';
-```
-
-### Step 2: Create the database
+Connect to PostgreSQL as an administrator and execute:
 
 ```sql
+CREATE USER banking_app WITH LOGIN PASSWORD 'password';
 CREATE DATABASE banking_system OWNER banking_app;
 ```
 
-### Step 3: Configure schema ownership
-
-Connect to the database:
+Connect to the new database:
 
 ```sql
 \c banking_system
 ```
 
-Execute:
+Ensure the application user owns the `public` schema:
 
 ```sql
 ALTER SCHEMA public OWNER TO banking_app;
 ```
 
-### Step 4: Configure environment variables
+### Step 2: Apply the database schema
 
-Open PowerShell in the project directory and configure:
+From the project root, run:
+
+```powershell
+psql -U banking_app -d banking_system -f src/main/resources/schema.sql
+```
+
+The script creates the nine application tables, constraints, and indexes. Run it against a new/empty database. It is not an automatic migration script and should not be re-run against an already initialized schema.
+
+**Important:** `spring.jpa.hibernate.ddl-auto=validate` and `spring.sql.init.mode=never` are configured. Hibernate validates the existing schema; Spring Boot does not create or populate it automatically.
+
+### Step 3: Configure database credentials
+
+Open PowerShell in the project directory:
 
 ```powershell
 $env:DB_URL="jdbc:postgresql://localhost:5432/banking_system"
 $env:DB_USERNAME="banking_app"
-$env:DB_PASSWORD="your_password"
+$env:DB_PASSWORD="replace_with_the_password_created_above"
 ```
 
-Replace `your_password` with the actual password assigned to `banking_app`.
+These variables apply to the current PowerShell session. Set them again in a new terminal session, or configure equivalent environment variables in the IDE run configuration.
 
-These variables apply to the current PowerShell session.
+Never commit actual database credentials. The repository's `.gitignore` excludes `.env` files; the submitted archive should not contain real credentials.
 
-Never commit actual database credentials to the repository.
+### Initial administrator account
+
+The repository does not include seed data or an automatic administrator-account bootstrap. The `users` table must contain an active user with the `ADMIN` role before an administrator can sign in and access `/admin/**` or `/api/v1/admin/**`.
+
+Passwords are verified using Spring Security's `BCryptPasswordEncoder`. Do not insert a plaintext password into `users.password_hash`.
 
 ## 7. Application Configuration
 
-Database connection properties are maintained in:
+Database and runtime configuration are maintained in:
 
 ```text
 src/main/resources/application.properties
 ```
 
-The application reads database configuration through environment variables.
+The datasource reads `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` from the environment. If `DB_URL` or `DB_USERNAME` is not supplied, the configured local defaults are used; `DB_PASSWORD` has no default.
 
-Hibernate schema generation is disabled (`spring.jpa.hibernate.ddl-auto=validate`). Database schema initialization is not automatic (`spring.sql.init.mode=never`); the checked-in `schema.sql` is used to manage the schema.
-
-The transaction simulator is disabled by default. Its current settings are maintained in `application.properties`:
+The principal transaction and simulator settings currently defined are:
 
 ```properties
-banking.simulator.enabled=false
+banking.transaction.executor.core-pool-size=4
+banking.transaction.executor.max-pool-size=8
+banking.transaction.executor.queue-capacity=100
+banking.transaction.executor.keep-alive-seconds=60
+
+banking.transaction.retry.max-attempts=3
+banking.transaction.retry.delay-ms=25
+
+banking.simulator.enabled=true
 banking.simulator.total-transactions=50000
 banking.simulator.max-in-flight=100
 banking.simulator.fixture-account-count=100
 banking.simulator.initial-balance=100000.00
 banking.simulator.retention-days=30
 banking.simulator.cleanup-cron=0 0 2 * * *
+
+banking.simulator.executor.core-pool-size=5
+banking.simulator.executor.max-pool-size=5
+banking.simulator.executor.queue-capacity=100
+banking.simulator.executor.keep-alive-seconds=60
 ```
+
+The simulator is enabled by default in the checked-in configuration. Review or override this setting for environments where simulation should not be available.
 
 ## 8. Database Architecture
 
@@ -291,12 +241,12 @@ The database contains nine tables:
 
 ### Entity Relationships
 
-- USERS â†’ CUSTOMERS: One-to-zero-or-one.
-- CUSTOMERS â†’ ACCOUNTS: One-to-many.
-- ACCOUNTS â†’ TRANSACTIONS: One-to-many through source and destination account references.
-- TRANSACTIONS â†’ TRANSACTION_AUDIT: One-to-many.
-- TRANSACTIONS â†’ FAILED_TRANSACTIONS: One-to-zero-or-one.
-- USERS â†’ SECURITY_EVENTS: One-to-many.
+- USERS -> CUSTOMERS: One-to-zero-or-one.
+- CUSTOMERS -> ACCOUNTS: One-to-many.
+- ACCOUNTS -> TRANSACTIONS: One-to-many through source and destination account references.
+- TRANSACTIONS -> TRANSACTION_AUDIT: One-to-many.
+- TRANSACTIONS -> FAILED_TRANSACTIONS: One-to-zero-or-one.
+- USERS -> SECURITY_EVENTS: One-to-many.
 - SIMULATION_RUNS: Independent run-history table; it has no foreign-key relationship to individual banking transactions.
 
 ### Database Design Documentation
@@ -482,9 +432,8 @@ Test coverage includes:
 
 | File | Responsibility | Status |
 |---|---|---|
-| `src/main/resources/schema.sql` | Database tables, relationships, constraints, and indexes | Completed |
-| `database/seed.sql` | Initial and sample database records | Planned |
-| `database/reports.sql` | Reporting queries and transaction analysis | Planned |
+| `src/main/resources/schema.sql` | Creates the nine application tables, constraints, and indexes | Implemented; apply manually during initial database setup |
+The reporting implementation and its query definitions are documented in `docs/sql-reporting.md`.
 
 ## 14. Concurrency and Transaction Safety
 
@@ -527,9 +476,6 @@ banking.transaction.executor.max-pool-size=8
 banking.transaction.executor.queue-capacity=100
 banking.transaction.executor.keep-alive-seconds=60
 ```
-
-The system must prevent invalid balances and ensure that concurrent withdrawals cannot collectively withdraw more money than an account holds.
-
 ## 15. Logging and Auditing
 
 The application uses SLF4J with Logback for application-level diagnostic logging. Logging is maintained separately from financial transaction records, transaction audit records, failed transaction records, and security events.
@@ -619,14 +565,6 @@ This includes:
 - Raw idempotency keys
 - Sensitive account information
 
-### Sample Logs
-
-Representative transaction log entries and their explanations are documented in:
-
-```text
-docs/sample-logs.md
-```
-
 Application logs are diagnostic records. Permanent financial and audit history remains stored in PostgreSQL.
 
 ## 16. Performance Testing
@@ -652,11 +590,6 @@ The simulator records:
 - Exceptional transactions.
 - Total execution time and transactions per second (TPS).
 - Average, minimum, maximum, p95, and p99 transaction latency.
-
-The generated workload uses random account selection and amounts, so separate runs are not deterministic replays. Day 11 benchmarking has been completed for 1, 5, 10, and 20 worker configurations. Results and analysis are documented in docs/performance-benchmark.md.
-
-For measurement runs, disable SQL statement logging and SQL formatting, and use identical settings for all worker configurations. Reset only dedicated simulator fixture balances between comparable runs; do not reset ordinary customer balances.
-
 
 ### Completed Work
 
@@ -931,10 +864,6 @@ For measurement runs, disable SQL statement logging and SQL formatting, and use 
 - Added MDC cleanup and restoration to prevent context leakage between worker tasks.
 - Added duration metadata for executor-rejected submissions.
 
-**Simulation Correlation**
-- Propagated simulation IDs into asynchronous transaction execution.
-- Verified that transaction log entries from a simulation run contain the corresponding simulation ID.
-
 **Exception Handling**
 - Strengthened centralized exception logging in `GlobalExceptionHandler`.
 - Added categorized logging for expected business and validation failures.
@@ -943,11 +872,6 @@ For measurement runs, disable SQL statement logging and SQL formatting, and use 
 
 **Security Event Repository Improvements**
 - Added user-scoped security event repository query methods.
-- Updated repository tests to avoid unrelated security-event records affecting user-specific test results.
-
-**Documentation**
-- Documented the logging architecture, metadata fields, log levels, and security considerations in README.
-- Added representative logging examples in `docs/sample-logs.md`.
 
 ## Day 13 — SQL Reporting and Query Analysis
 
@@ -1015,7 +939,3 @@ Thymeleaf, Bootstrap 5, and the existing banking application theme.
 | Day 12 | Structured Logging and Exception Handling | Completed |
 | Day 13 | SQL Reporting and Query Analysis | Completed |
 | Day 14 | Admin and Customer UI Development | Completed |
-
-### Next Phase
-
-**Day 15 — Final Integration, Verification, and Project Completion**
