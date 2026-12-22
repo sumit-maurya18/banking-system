@@ -1,16 +1,15 @@
-
 package com.banking.bankingSystem.controller;
 
 import com.banking.bankingSystem.security.config.SecurityConfig;
+import com.banking.bankingSystem.security.handler.LoginSuccessHandler;
+import com.banking.bankingSystem.security.handler.LoginFailureHandler;
+import com.banking.bankingSystem.security.handler.LogoutSuccessHandler;
 import com.banking.bankingSystem.service.simulator.SimulationRunManager;
+import com.banking.bankingSystem.service.simulator.model.SimulationRunConfiguration;
 import com.banking.bankingSystem.service.simulator.model.SimulationRunSnapshot;
 import com.banking.bankingSystem.service.simulator.model.SimulationRunStatus;
 
 import org.junit.jupiter.api.Test;
-
-import com.banking.bankingSystem.security.handler.LoginSuccessHandler;
-import com.banking.bankingSystem.security.handler.LoginFailureHandler;
-import com.banking.bankingSystem.security.handler.LogoutSuccessHandler;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -50,6 +49,18 @@ class SimulationAdminControllerTest {
     private static final String BASE_URL =
             "/api/v1/admin/simulator";
 
+    private static final String VALID_SIMULATION_REQUEST = """
+            {
+                "totalTransactions": 50000,
+                "fixtureAccountCount": 100,
+                "initialBalance": 100000.00,
+                "workerCount": 5,
+                "queueCapacity": 1000,
+                "keepAliveSeconds": 60,
+                "maxInFlight": 500
+            }
+            """;
+
     // ---------------------------------------------------------
     // Simulation start tests
     // ---------------------------------------------------------
@@ -69,10 +80,14 @@ class SimulationAdminControllerTest {
                 null
         );
 
-        when(simulationRunManager.startRun()).thenReturn(snapshot);
+        when(simulationRunManager.startRun(
+                any(SimulationRunConfiguration.class)))
+                .thenReturn(snapshot);
 
         mockMvc.perform(post(BASE_URL + "/run")
-                        .with(csrf()))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_SIMULATION_REQUEST))
                 .andExpect(status().isAccepted())
                 .andExpect(content().contentTypeCompatibleWith(
                         MediaType.APPLICATION_JSON))
@@ -80,7 +95,8 @@ class SimulationAdminControllerTest {
                 .andExpect(jsonPath("$.status").value("QUEUED"))
                 .andExpect(jsonPath("$.requestedTransactions").value(50000));
 
-        verify(simulationRunManager).startRun();
+        verify(simulationRunManager).startRun(
+                any(SimulationRunConfiguration.class));
     }
 
     @Test
@@ -108,15 +124,19 @@ class SimulationAdminControllerTest {
     @WithMockUser(roles = "ADMIN")
     void startSimulation_whenDisabled_shouldReturn409() throws Exception {
 
-        when(simulationRunManager.startRun())
+        when(simulationRunManager.startRun(
+                any(SimulationRunConfiguration.class)))
                 .thenThrow(new IllegalStateException(
                         "Transaction simulator is disabled."));
 
         mockMvc.perform(post(BASE_URL + "/run")
-                        .with(csrf()))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_SIMULATION_REQUEST))
                 .andExpect(status().isConflict());
 
-        verify(simulationRunManager).startRun();
+        verify(simulationRunManager).startRun(
+                any(SimulationRunConfiguration.class));
     }
 
     @Test

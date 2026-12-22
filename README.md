@@ -979,6 +979,24 @@ Three reporting queries were analyzed using `EXPLAIN ANALYZE` against the local 
 | Customer transaction history | 149.067 ms | Customer account index used; parallel transaction scan |
 | Top 10 accounts by transaction volume | 1,944.300 ms | Broad transaction scans, aggregation, and disk-based sorting |
 
+## Day 14 — User Interface Development
+
+Developed the administrative and customer-facing web interfaces using
+Thymeleaf, Bootstrap 5, and the existing banking application theme.
+
+### Admin Dashboard UI
+
+- Developed the admin dashboard layout and navigation.
+- Added the transaction simulator configuration and execution interface.
+- Integrated the existing SQL reporting capabilities into the admin dashboard UI.
+- Added the customer creation page to the admin interface.
+
+### Customer Dashboard UI
+
+- Developed the customer dashboard.
+- Added interfaces for deposits, withdrawals, and account-to-account transfers.
+- Added transaction-related forms, tables, alerts, and validation feedback.
+
 ### Development Progress
 
 | Day | Focus | Status |
@@ -995,7 +1013,9 @@ Three reporting queries were analyzed using `EXPLAIN ANALYZE` against the local 
 | Day 10 | Transaction Simulator and Workload Generation | Completed |
 | Day 11 | Performance Benchmarking and Optimistic-Locking Retry Policy | Completed |
 | Day 12 | Structured Logging and Exception Handling | Completed |
+| Day 13 | SQL Reporting and Query Analysis | Completed |
+| Day 14 | Admin and Customer UI Development | Completed |
 
 ### Next Phase
 
-**Day 14 — UI Development**
+**Day 15 — Final Integration, Verification, and Project Completion**

@@ -194,14 +194,15 @@ CREATE TABLE transactions (
                                       (
                                           transaction_type = 'TRANSFER'
                                               AND source_account_id IS NOT NULL
-                                              AND destination_account_id IS NOT NULL
                                               AND (
-                                              source_account_id <> destination_account_id
-                                                  OR status = 'REJECTED'
+                                              status = 'REJECTED'
+                                                  OR (
+                                                  destination_account_id IS NOT NULL
+                                                      AND source_account_id <> destination_account_id
+                                                  )
                                               )
                                           )
-                                      )
-);
+                                      );
 
 -- IDEMPOTENCY_RECORDS
 -- Stores idempotency records to prevent duplicate transaction processing.

@@ -1,293 +1,667 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <meta name="_csrf" th:content="${_csrf.token}">
-    <meta name="_csrf_header" th:content="${_csrf.headerName}">
-
-    <title>Banking System | Admin Dashboard</title>
-
-    <style>
-        * { box-sizing: border-box; }
-
-        body {
-            margin: 0;
-            font-family: Arial, sans-serif;
-            background: #f3f4f6;
-            color: #1f2937;
-        }
-
-        header {
-            background: #172554;
-            color: white;
-            padding: 18px 28px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        main {
-            max-width: 1100px;
-            margin: 30px auto;
-            padding: 0 20px;
-        }
-
-        .panel, .metric {
-            background: white;
-            border-radius: 8px;
-            padding: 20px;
-            border: 1px solid #e5e7eb;
-        }
-
-        .metrics {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-            gap: 15px;
-            margin: 20px 0;
-        }
-
-        .metric h3 {
-            margin: 0 0 12px;
-            color: #6b7280;
-            font-size: 14px;
-        }
-
-        .metric p {
-            font-size: 25px;
-            font-weight: bold;
-            margin: 0;
-        }
-
-        .controls {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 12px;
-            margin-top: 15px;
-        }
-
-        button {
-            border: 0;
-            border-radius: 5px;
-            padding: 11px 18px;
-            cursor: pointer;
-            color: white;
-            font-weight: bold;
-        }
-
-        button:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-        }
-
-        .start { background: #15803d; }
-        .reset { background: #b45309; }
-        .refresh { background: #1d4ed8; }
-
-        .status {
-            margin-top: 18px;
-            padding: 12px;
-            background: #f3f4f6;
-            border-radius: 5px;
-            overflow-wrap: anywhere;
-        }
-
-        .error { color: #b91c1c; }
-        .success { color: #15803d; }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 12px;
-        }
-
-        th, td {
-            padding: 11px;
-            border-bottom: 1px solid #e5e7eb;
-            text-align: left;
-        }
-
-        th { color: #6b7280; }
-
-        @media (max-width: 600px) {
-            header { padding: 15px; }
-            main { padding: 0 12px; }
-        }
-    </style>
-</head>
+<head th:replace="~{fragments/head :: head('Admin Dashboard')}"></head>
 
 <body>
 
-<header>
-    <div>
-        <strong>Banking System</strong>
-        <div>Administrator Dashboard</div>
-    </div>
-    <a href="/logout" style="color:white;">Logout</a>
-</header>
+<div th:replace="~{fragments/navbar :: navbar('Administrator')}"></div>
 
-<main>
+<main class="bank-container">
 
-    <section class="panel">
-        <h2>Transaction Simulator</h2>
-        <p>
-            Execute the configured transaction workload through the
-            production transaction-processing pipeline.
-        </p>
 
-        <div class="controls">
-            <button id="startButton" class="start" onclick="startSimulation()">
-                Start Simulation
-            </button>
+    <!-- Admin dashboard heading -->
+    <section class="admin-dashboard-heading">
+        <div class="admin-heading-content">
+            <div class="admin-heading-icon">
+                <i class="bi bi-speedometer2"></i>
+            </div>
 
-            <button id="resetButton" class="reset" onclick="resetFixtures()">
-                Reset Fixtures
-            </button>
-
-            <button class="refresh" onclick="refreshStatus()">
-                Refresh Status
-            </button>
+            <div>
+                <span class="admin-eyebrow">SYSTEM CONTROL PANEL</span>
+                <h1>Administrator Dashboard</h1>
+                <p>
+                    Manage transaction simulations, monitor execution,
+                    and analyze system performance.
+                </p>
+            </div>
         </div>
 
-        <div id="status" class="status">
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+            <a th:href="@{/admin/customers/new}"
+               class="bank-btn bank-btn-primary">
+                <i class="bi bi-person-plus"></i>
+                Create Customer
+            </a>
+
+            <div class="admin-heading-badge">
+                <i class="bi bi-shield-check"></i>
+                <span>Administrator Access</span>
+            </div>
+        </div>
+    </section>
+
+
+    <!-- Transaction simulator configuration -->
+    <section class="bank-card bank-section-spacing">
+
+        <div class="simulator-card-heading">
+            <div class="simulator-heading-icon">
+                <i class="bi bi-cpu"></i>
+            </div>
+
+            <div>
+                <h2 class="bank-card-title">Transaction Simulator</h2>
+                <p class="bank-card-description">
+                    Configure workload generation and execution parameters.
+                </p>
+            </div>
+
+            <span class="simulator-mode-badge">
+        <i class="bi bi-shield-check"></i>
+        Isolated Executor
+    </span>
+        </div>
+
+        <form id="simulationForm">
+
+                <!-- Workload configuration -->
+                <div class="simulator-field-section">
+
+                    <div class="simulator-field-section-heading">
+                        <span class="simulator-section-number">01</span>
+                        <div>
+                            <h3>Workload Configuration</h3>
+                            <p>Define the transaction workload and simulator accounts.</p>
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+
+                        <div class="col-md-4">
+                            <div class="bank-form-group">
+                                <label class="bank-form-label" for="totalTransactions">
+                                    Total Transactions
+                                </label>
+                                <input
+                                        class="bank-form-control"
+                                        type="number"
+                                        id="totalTransactions"
+                                        name="totalTransactions"
+                                        min="1"
+                                        max="50000"
+                                        value="50000"
+                                        required>
+                                <small class="bank-muted">Range: 1-50,000</small>
+                            </div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <div class="bank-form-group">
+                                <label class="bank-form-label" for="fixtureAccountCount">
+                                    Fixture Accounts
+                                </label>
+                                <input
+                                        class="bank-form-control"
+                                        type="number"
+                                        id="fixtureAccountCount"
+                                        name="fixtureAccountCount"
+                                        min="2"
+                                        max="1000"
+                                        value="100"
+                                        required>
+                                <small class="bank-muted">Range: 2-1,000</small>
+                            </div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <div class="bank-form-group">
+                                <label class="bank-form-label" for="initialBalance">
+                                    Initial Account Balance
+                                </label>
+                                <input
+                                        class="bank-form-control"
+                                        type="number"
+                                        id="initialBalance"
+                                        name="initialBalance"
+                                        min="0.01"
+                                        step="0.01"
+                                        value="100000.00"
+                                        required>
+                                <small class="bank-muted">
+                                    Starting balance for each fixture account.
+                                </small>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- Executor configuration -->
+                <div class="simulator-field-section executor-field-section">
+
+                    <div class="simulator-field-section-heading">
+                        <span class="simulator-section-number">02</span>
+                        <div>
+                            <h3>Executor Configuration</h3>
+                            <p>Control concurrency and transaction submission limits.</p>
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+
+                        <div class="col-md-4">
+                            <div class="bank-form-group">
+                                <label class="bank-form-label" for="workerCount">
+                                    Worker Count
+                                </label>
+                                <select
+                                        class="bank-form-control"
+                                        id="workerCount"
+                                        name="workerCount"
+                                        required>
+                                    <option value="1">1 Worker</option>
+                                    <option value="5">5 Workers</option>
+                                    <option value="10">10 Workers</option>
+                                    <option value="20">20 Workers</option>
+                                </select>
+                                <small class="bank-muted">
+                                    Number of concurrent processing threads.
+                                </small>
+                            </div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <div class="bank-form-group">
+                                <label class="bank-form-label" for="queueCapacity">
+                                    Queue Capacity
+                                </label>
+                                <input
+                                        class="bank-form-control"
+                                        type="number"
+                                        id="queueCapacity"
+                                        name="queueCapacity"
+                                        min="1"
+                                        max="10000"
+                                        value="1000"
+                                        required>
+                                <small class="bank-muted">
+                                    Maximum tasks waiting in the executor queue.
+                                </small>
+                            </div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <div class="bank-form-group">
+                                <label class="bank-form-label" for="keepAliveSeconds">
+                                    Keep Alive (Seconds)
+                                </label>
+                                <input
+                                        class="bank-form-control"
+                                        type="number"
+                                        id="keepAliveSeconds"
+                                        name="keepAliveSeconds"
+                                        min="0"
+                                        max="3600"
+                                        value="60"
+                                        required>
+                                <small class="bank-muted">
+                                    Idle thread retention time.
+                                </small>
+                            </div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <div class="bank-form-group">
+                                <label class="bank-form-label" for="maxInFlight">
+                                    Maximum In-Flight Transactions
+                                </label>
+                                <input
+                                        class="bank-form-control"
+                                        type="number"
+                                        id="maxInFlight"
+                                        name="maxInFlight"
+                                        min="1"
+                                        max="50000"
+                                        value="500"
+                                        required>
+                                <small class="bank-muted">
+                                    Maximum transactions submitted concurrently.
+                                </small>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- Simulator actions -->
+                <div class="d-flex flex-wrap gap-2 mt-4">
+
+                    <button
+                            type="submit"
+                            id="startButton"
+                            class="bank-btn bank-btn-primary">
+                        <i class="bi bi-play-fill"></i>
+                        Start Simulation
+                    </button>
+
+                    <button
+                            type="button"
+                            id="resetButton"
+                            class="bank-btn bank-btn-danger"
+                            onclick="resetFixtures()">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                        Reset Fixtures
+                    </button>
+
+                    <button
+                            type="button"
+                            class="bank-btn bank-btn-secondary"
+                            onclick="refreshStatus()">
+                        <i class="bi bi-arrow-clockwise"></i>
+                        Refresh Status
+                    </button>
+
+                </div>
+
+            </form>
+
+        <div id="status" class="bank-alert bank-alert-warning mt-4"
+             role="status" aria-live="polite">
             No simulation selected.
         </div>
+
     </section>
 
-    <section class="metrics">
-        <div class="metric">
-            <h3>Total Transactions</h3>
-            <p id="total">-</p>
-        </div>
+    <!-- Transaction metrics -->
+    <section class="bank-section-spacing">
+        <h2 class="mb-3">Simulation Results</h2>
 
-        <div class="metric">
-            <h3>Successful</h3>
-            <p id="successful">-</p>
-        </div>
+        <div class="bank-metrics">
 
-        <div class="metric">
-            <h3>Business Rejected</h3>
-            <p id="rejected">-</p>
-        </div>
+            <div class="bank-metric">
+                <div class="bank-metric-label">Total Transactions</div>
+                <div class="bank-metric-value" id="total">-</div>
+            </div>
 
-        <div class="metric">
-            <h3>Processing Failed</h3>
-            <p id="failed">-</p>
-        </div>
+            <div class="bank-metric">
+                <div class="bank-metric-label">Successful</div>
+                <div class="bank-metric-value" id="successful">-</div>
+            </div>
 
-        <div class="metric">
-            <h3>Transactions / Second</h3>
-            <p id="tps">-</p>
-        </div>
+            <div class="bank-metric">
+                <div class="bank-metric-label">Business Rejected</div>
+                <div class="bank-metric-value" id="rejected">-</div>
+            </div>
 
-        <div class="metric">
-            <h3>Duration</h3>
-            <p id="duration">-</p>
+            <div class="bank-metric">
+                <div class="bank-metric-label">Processing Failed</div>
+                <div class="bank-metric-value" id="failed">-</div>
+            </div>
+
+            <div class="bank-metric">
+                <div class="bank-metric-label">Transactions / Second</div>
+                <div class="bank-metric-value" id="tps">-</div>
+            </div>
+
+            <div class="bank-metric">
+                <div class="bank-metric-label">Duration</div>
+                <div class="bank-metric-value" id="duration">-</div>
+            </div>
+
         </div>
     </section>
 
-    <section class="panel">
-        <h2>Latency Metrics</h2>
-        <table>
-            <tbody>
-            <tr><th>Average latency</th><td id="avgLatency">-</td></tr>
-            <tr><th>Minimum latency</th><td id="minLatency">-</td></tr>
-            <tr><th>Maximum latency</th><td id="maxLatency">-</td></tr>
-            <tr><th>P95 latency</th><td id="p95">-</td></tr>
-            <tr><th>P99 latency</th><td id="p99">-</td></tr>
-            </tbody>
-        </table>
+    <!-- Latency metrics -->
+    <section class="bank-card bank-section-spacing">
+        <h2 class="bank-card-title">Latency Metrics</h2>
+        <p class="bank-card-description">
+            Transaction execution latency measured during the simulation.
+        </p>
+
+        <div class="bank-table-wrapper">
+            <table class="bank-table">
+                <thead>
+                <tr>
+                    <th>Metric</th>
+                    <th>Latency</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr><td>Average latency</td><td id="avgLatency">-</td></tr>
+                <tr><td>Minimum latency</td><td id="minLatency">-</td></tr>
+                <tr><td>Maximum latency</td><td id="maxLatency">-</td></tr>
+                <tr><td>P95 latency</td><td id="p95">-</td></tr>
+                <tr><td>P99 latency</td><td id="p99">-</td></tr>
+                </tbody>
+            </table>
+        </div>
     </section>
 
-    <section class="panel" style="margin-top:20px;">
-        <h2>Executor Configuration</h2>
-        <table>
-            <tbody>
-            <tr><th>Core pool size</th><td id="core">-</td></tr>
-            <tr><th>Maximum pool size</th><td id="max">-</td></tr>
-            <tr><th>Queue capacity</th><td id="queue">-</td></tr>
-            <tr><th>Keep alive</th><td id="keepAlive">-</td></tr>
-            <tr><th>Maximum in-flight</th><td id="inFlight">-</td></tr>
-            </tbody>
-        </table>
+    <!-- Executor configuration -->
+    <section class="bank-card bank-section-spacing">
+        <h2 class="bank-card-title">Executor Configuration</h2>
+        <p class="bank-card-description">
+            Actual executor settings used for the selected simulation run.
+        </p>
+
+        <div class="bank-table-wrapper">
+            <table class="bank-table">
+                <thead>
+                <tr>
+                    <th>Configuration</th>
+                    <th>Value</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr><td>Core pool size</td><td id="core">-</td></tr>
+                <tr><td>Maximum pool size</td><td id="max">-</td></tr>
+                <tr><td>Queue capacity</td><td id="queue">-</td></tr>
+                <tr><td>Keep alive</td><td id="keepAlive">-</td></tr>
+                <tr><td>Maximum in-flight</td><td id="inFlight">-</td></tr>
+                </tbody>
+            </table>
+        </div>
     </section>
+
+    <!-- Admin SQL Reporting -->
+    <section class="bank-card bank-section-spacing">
+        <h2 class="bank-card-title">SQL Reporting</h2>
+        <p class="bank-card-description">
+            Reports generated from transaction and account data.
+        </p>
+
+        <!-- Top Accounts -->
+        <div class="bank-section-spacing">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3 class="h5 mb-0">Top Accounts</h3>
+                <button type="button" class="btn btn-outline-primary btn-sm"
+                        id="loadTopAccountsButton">Refresh</button>
+            </div>
+            <div id="topAccountsMessage" class="small text-muted mb-2"></div>
+            <div class="bank-table-wrapper">
+                <table class="bank-table">
+                    <thead>
+                    <tr>
+                        <th>Account Number</th>
+                        <th>Customer</th>
+                        <th>Transactions</th>
+                        <th>Total Amount</th>
+                    </tr>
+                    </thead>
+                    <tbody id="topAccountsBody">
+                    <tr><td colspan="4">Load report to view data.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Failed Transactions -->
+        <div class="bank-section-spacing">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3 class="h5 mb-0">Failed Transactions</h3>
+                <button type="button" class="btn btn-outline-primary btn-sm"
+                        id="loadFailedTransactionsButton">Refresh</button>
+            </div>
+            <div id="failedTransactionsMessage" class="small text-muted mb-2"></div>
+            <div class="bank-table-wrapper">
+                <table class="bank-table">
+                    <thead>
+                    <tr>
+                        <th>Error Category</th>
+                        <th>Failure Reason</th>
+                        <th>Failure Stage</th>
+                        <th>Failure Count</th>
+                    </tr>
+                    </thead>
+                    <tbody id="failedTransactionsBody">
+                    <tr><td colspan="4">Load report to view data.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Daily Transaction Volume -->
+        <div class="bank-section-spacing">
+            <h3 class="h5 mb-3">Daily Transaction Volume</h3>
+            <div class="row g-3 align-items-end mb-3">
+                <div class="col-md-4">
+                    <label for="dailyVolumeFrom" class="form-label">From Date</label>
+                    <input type="date" class="form-control" id="dailyVolumeFrom">
+                </div>
+                <div class="col-md-4">
+                    <label for="dailyVolumeTo" class="form-label">To Date</label>
+                    <input type="date" class="form-control" id="dailyVolumeTo">
+                </div>
+                <div class="col-md-4">
+                    <button type="button" class="btn btn-primary w-100"
+                            id="loadDailyVolumeButton">Load Report</button>
+                </div>
+            </div>
+            <div id="dailyVolumeMessage" class="small text-muted mb-2"></div>
+            <div class="bank-table-wrapper">
+                <table class="bank-table">
+                    <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Transaction Type</th>
+                        <th>Count</th>
+                        <th>Total Amount</th>
+                    </tr>
+                    </thead>
+                    <tbody id="dailyVolumeBody">
+                    <tr><td colspan="4">Select a date range.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- High Activity Accounts -->
+        <div class="bank-section-spacing">
+            <h3 class="h5 mb-3">High Activity Accounts</h3>
+            <div class="row g-3 align-items-end mb-3">
+                <div class="col-md-6">
+                    <label for="activityThreshold" class="form-label">
+                        Minimum Transaction Count
+                    </label>
+                    <input type="number" class="form-control" id="activityThreshold"
+                           min="0" max="1000000000" value="10">
+                </div>
+                <div class="col-md-6">
+                    <button type="button" class="btn btn-primary w-100"
+                            id="loadHighActivityButton">Load Report</button>
+                </div>
+            </div>
+            <div id="highActivityMessage" class="small text-muted mb-2"></div>
+            <div class="bank-table-wrapper">
+                <table class="bank-table">
+                    <thead>
+                    <tr>
+                        <th>Account Number</th>
+                        <th>Customer</th>
+                        <th>Transaction Count</th>
+                    </tr>
+                    </thead>
+                    <tbody id="highActivityBody">
+                    <tr><td colspan="3">Load report to view data.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Customer Transaction History -->
+        <div class="bank-section-spacing">
+            <h3 class="h5 mb-3">Customer Transaction History</h3>
+            <div class="row g-3 align-items-end mb-3">
+                <div class="col-md-4">
+                    <label for="reportCustomerId" class="form-label">Customer ID</label>
+                    <input type="number" class="form-control" id="reportCustomerId"
+                           min="1" placeholder="Enter customer ID">
+                </div>
+                <div class="col-md-3">
+                    <label for="customerHistoryPage" class="form-label">Page</label>
+                    <input type="number" class="form-control" id="customerHistoryPage"
+                           min="0" value="0">
+                </div>
+                <div class="col-md-3">
+                    <label for="customerHistorySize" class="form-label">Page Size</label>
+                    <input type="number" class="form-control" id="customerHistorySize"
+                           min="1" max="100" value="20">
+                </div>
+                <div class="col-md-2">
+                    <button type="button" class="btn btn-primary w-100"
+                            id="loadCustomerHistoryButton">Load</button>
+                </div>
+            </div>
+            <div id="customerHistoryMessage" class="small text-muted mb-2"></div>
+            <div class="bank-table-wrapper">
+                <table class="bank-table">
+                    <thead>
+                    <tr>
+                        <th>Transaction ID</th>
+                        <th>Type</th>
+                        <th>Amount</th>
+                        <th>Status</th>
+                        <th>Created At</th>
+                        <th>Completed At</th>
+                        <th>Source Account</th>
+                        <th>Destination Account</th>
+                    </tr>
+                    </thead>
+                    <tbody id="customerHistoryBody">
+                    <tr><td colspan="8">Enter a customer ID.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <footer class="bank-footer">
+        Banking System · Transaction Processing and Performance Monitoring
+    </footer>
 
 </main>
+
+<div th:replace="~{fragments/scripts :: scripts}"></div>
 
 <script>
     let currentRunId = null;
     let polling = false;
     let pollTimer = null;
 
-    const csrfToken =
-        document.querySelector('meta[name="_csrf"]').content;
+    const csrfToken = document.querySelector('meta[name="_csrf"]').content;
+    const csrfHeader = document.querySelector('meta[name="_csrf_header"]').content;
 
-    const csrfHeader =
-        document.querySelector('meta[name="_csrf_header"]').content;
-
-    async function apiRequest(url, method = "GET") {
+    async function apiRequest(url, method = "GET", body = null) {
         const headers = {
             "Accept": "application/json"
+        };
+
+        const options = {
+            method,
+            headers,
+            credentials: "same-origin"
         };
 
         if (method !== "GET") {
             headers["Content-Type"] = "application/json";
             headers[csrfHeader] = csrfToken;
+
+            if (body !== null) {
+                options.body = JSON.stringify(body);
+            }
         }
 
-        const response = await fetch(url, {
-            method,
-            headers,
-            credentials: "same-origin"
-        });
+        const response = await fetch(url, options);
+        const responseText = await response.text();
 
         if (!response.ok) {
-            const message = await response.text();
-            throw new Error(`HTTP ${response.status}: ${message}`);
+            throw new Error(
+                `HTTP ${response.status}: ${responseText || response.statusText}`
+            );
         }
 
-        return response.json();
+        return responseText ? JSON.parse(responseText) : {};
     }
 
-    function showStatus(message, type = "") {
+    function showStatus(message, type = "warning") {
         const element = document.getElementById("status");
         element.textContent = message;
-        element.className = "status " + type;
+        element.className = `bank-alert bank-alert-${type} mt-4`;
     }
+
+    function getSimulationConfiguration() {
+        return {
+            totalTransactions: Number(document.getElementById("totalTransactions").value),
+            fixtureAccountCount: Number(document.getElementById("fixtureAccountCount").value),
+            initialBalance: document.getElementById("initialBalance").value,
+            workerCount: Number(document.getElementById("workerCount").value),
+            queueCapacity: Number(document.getElementById("queueCapacity").value),
+            keepAliveSeconds: Number(document.getElementById("keepAliveSeconds").value),
+            maxInFlight: Number(document.getElementById("maxInFlight").value)
+        };
+    }
+
+    document.getElementById("simulationForm").addEventListener("submit", async function (event) {
+        event.preventDefault();
+        await startSimulation();
+    });
 
     async function startSimulation() {
         if (polling) {
-            showStatus("A simulation is already being monitored.");
+            showStatus("A simulation is already being monitored.", "warning");
             return;
         }
 
-        document.getElementById("startButton").disabled = true;
+        const form = document.getElementById("simulationForm");
+
+        if (!form.reportValidity()) {
+            return;
+        }
+
+        const startButton = document.getElementById("startButton");
+        startButton.disabled = true;
 
         try {
+            const configuration = getSimulationConfiguration();
+
             const snapshot = await apiRequest(
                 "/api/v1/admin/simulator/run",
-                "POST"
+                "POST",
+                configuration
             );
+
+            if (!snapshot.runId) {
+                throw new Error("The server did not return a simulation run ID.");
+            }
 
             currentRunId = snapshot.runId;
 
             showStatus(
-                `Simulation submitted. Run ID: ${currentRunId}`
+                `Simulation submitted. Run ID: ${currentRunId}`,
+                "success"
             );
 
             displaySnapshot(snapshot);
-            startPolling();
+
+            if (snapshot.status === "COMPLETED" || snapshot.status === "FAILED") {
+                startButton.disabled = false;
+                showStatus(
+                    `Simulation ${snapshot.status}. Run ID: ${currentRunId}`,
+                    snapshot.status === "COMPLETED" ? "success" : "danger"
+                );
+            } else {
+                startPolling();
+            }
 
         } catch (error) {
-            showStatus(error.message, "error");
-            document.getElementById("startButton").disabled = false;
+            showStatus(error.message, "danger");
+            startButton.disabled = false;
         }
     }
 
     async function resetFixtures() {
         if (polling) {
-            showStatus("Wait until the current simulation finishes.", "error");
+            showStatus("Wait until the current simulation finishes.", "danger");
             return;
         }
 
@@ -295,7 +669,8 @@
             return;
         }
 
-        document.getElementById("resetButton").disabled = true;
+        const resetButton = document.getElementById("resetButton");
+        resetButton.disabled = true;
 
         try {
             const result = await apiRequest(
@@ -309,9 +684,9 @@
             );
 
         } catch (error) {
-            showStatus(error.message, "error");
+            showStatus(error.message, "danger");
         } finally {
-            document.getElementById("resetButton").disabled = false;
+            resetButton.disabled = false;
         }
     }
 
@@ -321,12 +696,12 @@
         }
 
         polling = true;
-
         pollTimer = setInterval(refreshStatus, 2000);
     }
 
     async function refreshStatus() {
         if (!currentRunId) {
+            showStatus("No simulation run is currently selected.", "warning");
             return;
         }
 
@@ -337,25 +712,32 @@
 
             displaySnapshot(snapshot);
 
-            if (
-                snapshot.status === "COMPLETED" ||
-                snapshot.status === "FAILED"
-            ) {
-                clearInterval(pollTimer);
-                pollTimer = null;
-                polling = false;
+            if (snapshot.status === "COMPLETED" || snapshot.status === "FAILED") {
+                if (pollTimer) {
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                }
 
+                polling = false;
                 document.getElementById("startButton").disabled = false;
 
                 showStatus(
                     `Simulation ${snapshot.status}. Run ID: ${currentRunId}`,
-                    snapshot.status === "COMPLETED" ? "success" : "error"
+                    snapshot.status === "COMPLETED" ? "success" : "danger"
                 );
             }
 
         } catch (error) {
-            showStatus(error.message, "error");
+            showStatus(error.message, "danger");
         }
+    }
+
+    function formatLatency(value) {
+        if (value === null || value === undefined) {
+            return "-";
+        }
+
+        return Number(value).toFixed(2) + " ms";
     }
 
     function displaySnapshot(snapshot) {
@@ -363,61 +745,425 @@
         const report = snapshot.report;
 
         if (config) {
-            document.getElementById("core").textContent = config.corePoolSize;
-            document.getElementById("max").textContent = config.maxPoolSize;
-            document.getElementById("queue").textContent = config.queueCapacity;
+            document.getElementById("core").textContent = config.corePoolSize ?? "-";
+            document.getElementById("max").textContent = config.maxPoolSize ?? "-";
+            document.getElementById("queue").textContent = config.queueCapacity ?? "-";
             document.getElementById("keepAlive").textContent =
-                config.keepAliveSeconds + " seconds";
+                config.keepAliveSeconds != null
+                    ? config.keepAliveSeconds + " seconds"
+                    : "-";
             document.getElementById("inFlight").textContent =
-                config.maxInFlight;
+                config.maxInFlight ?? "-";
         }
 
         if (!report) {
             showStatus(
-                `Run ID: ${snapshot.runId} | Status: ${snapshot.status}`
+                `Run ID: ${snapshot.runId} | Status: ${snapshot.status}`,
+                "warning"
             );
             return;
         }
 
         document.getElementById("total").textContent =
-            report.totalTransactions;
+            report.totalTransactions ?? "-";
 
         document.getElementById("successful").textContent =
-            report.successfulTransactions;
+            report.successfulTransactions ?? "-";
 
         document.getElementById("rejected").textContent =
-            report.businessRejectedTransactions;
+            report.businessRejectedTransactions ?? "-";
 
         document.getElementById("failed").textContent =
-            report.processingFailedTransactions +
-            report.executorRejectedTransactions +
-            report.exceptionalTransactions;
+            Number(report.processingFailedTransactions ?? 0) +
+            Number(report.executorRejectedTransactions ?? 0) +
+            Number(report.exceptionalTransactions ?? 0);
 
         document.getElementById("tps").textContent =
-            Number(report.transactionsPerSecond).toFixed(2);
+            report.transactionsPerSecond != null
+                ? Number(report.transactionsPerSecond).toFixed(2)
+                : "-";
 
         document.getElementById("duration").textContent =
-            report.totalDurationMillis + " ms";
+            report.totalDurationMillis != null
+                ? report.totalDurationMillis + " ms"
+                : "-";
 
         document.getElementById("avgLatency").textContent =
-            report.averageLatencyMillis.toFixed(2) + " ms";
+            formatLatency(report.averageLatencyMillis);
 
         document.getElementById("minLatency").textContent =
-            report.minimumLatencyMillis.toFixed(2) + " ms";
+            formatLatency(report.minimumLatencyMillis);
 
         document.getElementById("maxLatency").textContent =
-            report.maximumLatencyMillis.toFixed(2) + " ms";
+            formatLatency(report.maximumLatencyMillis);
 
         document.getElementById("p95").textContent =
-            report.p95LatencyMillis.toFixed(2) + " ms";
+            formatLatency(report.p95LatencyMillis);
 
         document.getElementById("p99").textContent =
-            report.p99LatencyMillis.toFixed(2) + " ms";
+            formatLatency(report.p99LatencyMillis);
 
         showStatus(
-            `Run ID: ${snapshot.runId} | Status: ${snapshot.status}`
+            `Run ID: ${snapshot.runId} | Status: ${snapshot.status}`,
+            snapshot.status === "COMPLETED" ? "success" : "warning"
         );
     }
+
+    // ==================== ADMIN SQL REPORTING ====================
+
+    const reportCurrencyFormatter = new Intl.NumberFormat("en-IN", {
+        style: "currency",
+        currency: "INR",
+        minimumFractionDigits: 2
+    });
+
+    function setReportMessage(elementId, message, type = "muted") {
+        const element = document.getElementById(elementId);
+        element.textContent = message;
+        element.className = `small text-${type} mb-2`;
+    }
+
+    function clearReportTable(bodyId, columnCount) {
+        const body = document.getElementById(bodyId);
+        body.replaceChildren();
+
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+
+        cell.colSpan = columnCount;
+        cell.textContent = "No records found.";
+
+        row.appendChild(cell);
+        body.appendChild(row);
+
+        return body;
+    }
+
+    function appendReportRow(body, values) {
+        const row = document.createElement("tr");
+
+        values.forEach(value => {
+            const cell = document.createElement("td");
+            cell.textContent =
+                value === null || value === undefined || value === ""
+                    ? "-"
+                    : String(value);
+
+            row.appendChild(cell);
+        });
+
+        body.appendChild(row);
+    }
+
+    function formatReportAmount(value) {
+        if (value === null || value === undefined) {
+            return "-";
+        }
+
+        const amount = Number(value);
+
+        return Number.isFinite(amount)
+            ? reportCurrencyFormatter.format(amount)
+            : "-";
+    }
+
+    function formatReportDateTime(value) {
+        if (!value) {
+            return "-";
+        }
+
+        const date = new Date(value);
+
+        return Number.isNaN(date.getTime())
+            ? "-"
+            : date.toLocaleString("en-IN");
+    }
+
+    async function loadTopAccounts() {
+        const body = clearReportTable("topAccountsBody", 4);
+        setReportMessage("topAccountsMessage", "Loading report...");
+
+        try {
+            const records = await apiRequest("/api/v1/admin/reports/top-accounts");
+
+            body.replaceChildren();
+
+            if (!records.length) {
+                clearReportTable("topAccountsBody", 4);
+            } else {
+                records.forEach(record => {
+                    appendReportRow(body, [
+                        record.accountNumber,
+                        record.customerName,
+                        record.transactionCount,
+                        formatReportAmount(record.totalAmount)
+                    ]);
+                });
+            }
+
+            setReportMessage(
+                "topAccountsMessage",
+                `${records.length} record(s) retrieved.`,
+                "success"
+            );
+        } catch (error) {
+            clearReportTable("topAccountsBody", 4);
+            setReportMessage("topAccountsMessage", error.message, "danger");
+        }
+    }
+
+    async function loadFailedTransactions() {
+        const body = clearReportTable("failedTransactionsBody", 4);
+        setReportMessage("failedTransactionsMessage", "Loading report...");
+
+        try {
+            const records = await apiRequest(
+                "/api/v1/admin/reports/failed-transactions"
+            );
+
+            body.replaceChildren();
+
+            if (!records.length) {
+                clearReportTable("failedTransactionsBody", 4);
+            } else {
+                records.forEach(record => {
+                    appendReportRow(body, [
+                        record.errorCategory,
+                        record.failureReason,
+                        record.failureStage,
+                        record.failureCount
+                    ]);
+                });
+            }
+
+            setReportMessage(
+                "failedTransactionsMessage",
+                `${records.length} record(s) retrieved.`,
+                "success"
+            );
+        } catch (error) {
+            clearReportTable("failedTransactionsBody", 4);
+            setReportMessage(
+                "failedTransactionsMessage",
+                error.message,
+                "danger"
+            );
+        }
+    }
+
+    async function loadDailyVolume() {
+        const fromValue = document.getElementById("dailyVolumeFrom").value;
+        const toValue = document.getElementById("dailyVolumeTo").value;
+
+        if (!fromValue || !toValue) {
+            setReportMessage(
+                "dailyVolumeMessage",
+                "Select both start and end dates.",
+                "danger"
+            );
+            return;
+        }
+
+        if (fromValue > toValue) {
+            setReportMessage(
+                "dailyVolumeMessage",
+                "Start date must not be after end date.",
+                "danger"
+            );
+            return;
+        }
+
+        const from = new Date(`${fromValue}T00:00:00Z`).toISOString();
+
+        const endDate = new Date(`${toValue}T00:00:00Z`);
+        endDate.setUTCDate(endDate.getUTCDate() + 1);
+        const to = endDate.toISOString();
+
+        const body = clearReportTable("dailyVolumeBody", 4);
+        setReportMessage("dailyVolumeMessage", "Loading report...");
+
+        try {
+            const params = new URLSearchParams({ from, to });
+
+            const records = await apiRequest(
+                `/api/v1/admin/reports/daily-volume?${params.toString()}`
+            );
+
+            body.replaceChildren();
+
+            if (!records.length) {
+                clearReportTable("dailyVolumeBody", 4);
+            } else {
+                records.forEach(record => {
+                    appendReportRow(body, [
+                        record.transactionDate,
+                        record.transactionType,
+                        record.transactionCount,
+                        formatReportAmount(record.totalAmount)
+                    ]);
+                });
+            }
+
+            setReportMessage(
+                "dailyVolumeMessage",
+                `${records.length} record(s) retrieved.`,
+                "success"
+            );
+        } catch (error) {
+            clearReportTable("dailyVolumeBody", 4);
+            setReportMessage("dailyVolumeMessage", error.message, "danger");
+        }
+    }
+
+    async function loadHighActivityAccounts() {
+        const thresholdInput = document.getElementById("activityThreshold");
+        const threshold = Number(thresholdInput.value);
+
+        if (!Number.isInteger(threshold) || threshold < 0 ||
+            threshold > 1000000000) {
+            setReportMessage(
+                "highActivityMessage",
+                "Enter a valid threshold between 0 and 1000000000.",
+                "danger"
+            );
+            return;
+        }
+
+        const body = clearReportTable("highActivityBody", 3);
+        setReportMessage("highActivityMessage", "Loading report...");
+
+        try {
+            const params = new URLSearchParams({ threshold: String(threshold) });
+
+            const records = await apiRequest(
+                `/api/v1/admin/reports/high-activity-accounts?${params.toString()}`
+            );
+
+            body.replaceChildren();
+
+            if (!records.length) {
+                clearReportTable("highActivityBody", 3);
+            } else {
+                records.forEach(record => {
+                    appendReportRow(body, [
+                        record.accountNumber,
+                        record.customerName,
+                        record.transactionCount
+                    ]);
+                });
+            }
+
+            setReportMessage(
+                "highActivityMessage",
+                `${records.length} account(s) found.`,
+                "success"
+            );
+        } catch (error) {
+            clearReportTable("highActivityBody", 3);
+            setReportMessage("highActivityMessage", error.message, "danger");
+        }
+    }
+
+    async function loadCustomerTransactionHistory() {
+        const customerId = Number(
+            document.getElementById("reportCustomerId").value
+        );
+        const page = Number(
+            document.getElementById("customerHistoryPage").value
+        );
+        const size = Number(
+            document.getElementById("customerHistorySize").value
+        );
+
+        if (!Number.isInteger(customerId) || customerId <= 0) {
+            setReportMessage(
+                "customerHistoryMessage",
+                "Enter a valid positive customer ID.",
+                "danger"
+            );
+            return;
+        }
+
+        if (!Number.isInteger(page) || page < 0) {
+            setReportMessage(
+                "customerHistoryMessage",
+                "Page must be zero or greater.",
+                "danger"
+            );
+            return;
+        }
+
+        if (!Number.isInteger(size) || size < 1 || size > 100) {
+            setReportMessage(
+                "customerHistoryMessage",
+                "Page size must be between 1 and 100.",
+                "danger"
+            );
+            return;
+        }
+
+        const body = clearReportTable("customerHistoryBody", 8);
+        setReportMessage("customerHistoryMessage", "Loading report...");
+
+        try {
+            const params = new URLSearchParams({
+                page: String(page),
+                size: String(size)
+            });
+
+            const records = await apiRequest(
+                `/api/v1/admin/reports/customers/${customerId}/transactions?${params.toString()}`
+            );
+
+            body.replaceChildren();
+
+            if (!records.length) {
+                clearReportTable("customerHistoryBody", 8);
+            } else {
+                records.forEach(record => {
+                    appendReportRow(body, [
+                        record.transactionId,
+                        record.transactionType,
+                        formatReportAmount(record.amount),
+                        record.status,
+                        formatReportDateTime(record.createdAt),
+                        formatReportDateTime(record.completedAt),
+                        record.sourceAccountNumber,
+                        record.destinationAccountNumber
+                    ]);
+                });
+            }
+
+            setReportMessage(
+                "customerHistoryMessage",
+                `${records.length} transaction(s) retrieved. Page ${page}.`,
+                "success"
+            );
+        } catch (error) {
+            clearReportTable("customerHistoryBody", 8);
+            setReportMessage(
+                "customerHistoryMessage",
+                error.message,
+                "danger"
+            );
+        }
+    }
+
+    // Reporting event handlers
+    document.getElementById("loadTopAccountsButton")
+        .addEventListener("click", loadTopAccounts);
+
+    document.getElementById("loadFailedTransactionsButton")
+        .addEventListener("click", loadFailedTransactions);
+
+    document.getElementById("loadDailyVolumeButton")
+        .addEventListener("click", loadDailyVolume);
+
+    document.getElementById("loadHighActivityButton")
+        .addEventListener("click", loadHighActivityAccounts);
+
+    document.getElementById("loadCustomerHistoryButton")
+        .addEventListener("click", loadCustomerTransactionHistory);
 </script>
 
 </body>

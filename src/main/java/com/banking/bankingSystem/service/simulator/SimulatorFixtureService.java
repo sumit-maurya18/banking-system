@@ -18,12 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
-import java.util.HashMap;
-
 import java.util.Map;
+import java.util.UUID;
 
 @Service
 public class SimulatorFixtureService {
@@ -39,8 +38,8 @@ public class SimulatorFixtureService {
             CustomerRepository customerRepository,
             AccountRepository accountRepository,
             PasswordEncoder passwordEncoder,
-            SimulatorProperties simulatorProperties
-    ) {
+            SimulatorProperties simulatorProperties) {
+
         this.userRepository = userRepository;
         this.customerRepository = customerRepository;
         this.accountRepository = accountRepository;
@@ -48,13 +47,25 @@ public class SimulatorFixtureService {
         this.simulatorProperties = simulatorProperties;
     }
 
+    /**
+     * Prepares simulator fixtures using application configuration.
+     */
     @Transactional
     public List<Long> prepareFixtures() {
 
-        int accountCount = simulatorProperties.getFixtureAccountCount();
+        return prepareFixtures(
+                simulatorProperties.getFixtureAccountCount(),
+                simulatorProperties.getInitialBalance()
+        );
+    }
 
-        BigDecimal initialBalance =
-                simulatorProperties.getInitialBalance();
+    /**
+     * Prepares simulator fixtures using run-specific configuration.
+     */
+    @Transactional
+    public List<Long> prepareFixtures(
+            int accountCount,
+            BigDecimal initialBalance) {
 
         validateConfiguration(accountCount, initialBalance);
 
@@ -106,13 +117,25 @@ public class SimulatorFixtureService {
         return List.copyOf(accountIds);
     }
 
+    /**
+     * Resets simulator fixtures using application configuration.
+     */
     @Transactional
     public int resetFixtures() {
 
-        int accountCount = simulatorProperties.getFixtureAccountCount();
+        return resetFixtures(
+                simulatorProperties.getFixtureAccountCount(),
+                simulatorProperties.getInitialBalance()
+        );
+    }
 
-        BigDecimal initialBalance =
-                simulatorProperties.getInitialBalance();
+    /**
+     * Resets simulator fixtures using run-specific configuration.
+     */
+    @Transactional
+    public int resetFixtures(
+            int accountCount,
+            BigDecimal initialBalance) {
 
         validateConfiguration(accountCount, initialBalance);
 
@@ -184,6 +207,7 @@ public class SimulatorFixtureService {
 
             if (account.getCustomer() == null
                     || account.getCustomer().getUser() == null) {
+
                 throw new IllegalStateException(
                         "Simulator account has no valid owner: "
                                 + accountNumber
@@ -224,8 +248,7 @@ public class SimulatorFixtureService {
 
     private User findOrCreateUser(
             String email,
-            String passwordHash
-    ) {
+            String passwordHash) {
 
         User user = userRepository.findByEmail(email).orElse(null);
 
@@ -256,8 +279,7 @@ public class SimulatorFixtureService {
     private Customer findOrCreateCustomer(
             User user,
             String phoneNumber,
-            String sequence
-    ) {
+            String sequence) {
 
         Customer customer = customerRepository
                 .findByUser_UserId(user.getUserId())
@@ -287,8 +309,7 @@ public class SimulatorFixtureService {
     private Account findOrCreateAccount(
             Customer customer,
             String accountNumber,
-            BigDecimal initialBalance
-    ) {
+            BigDecimal initialBalance) {
 
         Account account = accountRepository
                 .findByAccountNumber(accountNumber)
@@ -331,8 +352,7 @@ public class SimulatorFixtureService {
 
     private void validateConfiguration(
             int accountCount,
-            BigDecimal initialBalance
-    ) {
+            BigDecimal initialBalance) {
 
         if (accountCount <= 0) {
             throw new IllegalArgumentException(

@@ -13,6 +13,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Entity
@@ -54,6 +55,13 @@ public class SimulationRun {
 
     @Column(name = "max_in_flight")
     private Integer maxInFlight;
+
+    // Workload configuration captured for this simulation run
+    @Column(name = "fixture_account_count")
+    private Integer fixtureAccountCount;
+
+    @Column(name = "initial_balance", precision = 19, scale = 2)
+    private BigDecimal initialBalance;
 
     // Simulation report metrics
     @Column(name = "total_transactions")
@@ -116,7 +124,6 @@ public class SimulationRun {
         this.errorMessage = snapshot.errorMessage();
 
         // Persist executor configuration independently of report metrics.
-        // This preserves configuration even for queued or failed runs.
         SimulationExecutorConfiguration configuration =
                 snapshot.executorConfiguration();
 
@@ -129,6 +136,10 @@ public class SimulationRun {
             this.keepAliveSeconds = configuration.keepAliveSeconds();
             this.maxInFlight = configuration.maxInFlight();
         }
+
+        // Persist workload configuration independently of report metrics.
+        this.fixtureAccountCount = snapshot.fixtureAccountCount();
+        this.initialBalance = snapshot.initialBalance();
 
         SimulationReport report = snapshot.report();
 
@@ -228,7 +239,9 @@ public class SimulationRun {
                 completedAt,
                 report,
                 errorMessage,
-                configuration
+                configuration,
+                fixtureAccountCount,
+                initialBalance
         );
     }
 

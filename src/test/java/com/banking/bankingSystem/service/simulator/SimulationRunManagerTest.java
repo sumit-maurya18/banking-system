@@ -15,12 +15,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
@@ -49,9 +49,6 @@ class SimulationRunManagerTest {
     @Mock
     private SimulatorFixtureService simulatorFixtureService;
 
-    @Mock
-    private ThreadPoolExecutor transactionExecutor;
-
     private final Map<String, SimulationRun> storedRuns =
             new ConcurrentHashMap<>();
 
@@ -67,14 +64,10 @@ class SimulationRunManagerTest {
 
         lenient().when(simulatorProperties.isEnabled()).thenReturn(true);
         lenient().when(simulatorProperties.getTotalTransactions()).thenReturn(100);
+        lenient().when(simulatorProperties.getFixtureAccountCount()).thenReturn(10);
+        lenient().when(simulatorProperties.getInitialBalance())
+                .thenReturn(new BigDecimal("100000.00"));
         lenient().when(simulatorProperties.getMaxInFlight()).thenReturn(100);
-
-        lenient().when(transactionExecutor.getCorePoolSize()).thenReturn(5);
-        lenient().when(transactionExecutor.getMaximumPoolSize()).thenReturn(5);
-        lenient().when(transactionExecutor.getQueue())
-                .thenReturn(new ArrayBlockingQueue<>(100));
-        lenient().when(transactionExecutor.getKeepAliveTime(TimeUnit.SECONDS))
-                .thenReturn(60L);
 
         lenient().when(simulationRunRepository.save(any(SimulationRun.class)))
                 .thenAnswer(invocation -> {
@@ -99,15 +92,17 @@ class SimulationRunManagerTest {
                 simulationRunRepository,
                 controlledExecutor,
                 simulatorFixtureService,
-                transactionExecutor,
-                100
+                5,
+                5,
+                100,
+                60L
         );
     }
 
     @Test
     void startRun_shouldPersistCompletedRun() {
 
-        when(simulationService.runSimulation())
+        when(simulationService.runSimulation(any(), any(ThreadPoolExecutor.class)))
                 .thenReturn(createReport());
 
         SimulationRunSnapshot queuedRun =
@@ -131,12 +126,23 @@ class SimulationRunManagerTest {
         assertEquals(100L, completedRun.report().totalTransactions());
 
         assertExecutorConfiguration(completedRun.executorConfiguration());
+
+        assertEquals(10, completedRun.fixtureAccountCount());
+        assertEquals(
+                new BigDecimal("100000.00"),
+                completedRun.initialBalance()
+        );
+
+        verify(simulationService).runSimulation(
+                any(),
+                any(ThreadPoolExecutor.class)
+        );
     }
 
     @Test
     void startRun_shouldPersistFailedRunWhenSimulationThrows() {
 
-        when(simulationService.runSimulation())
+        when(simulationService.runSimulation(any(), any(ThreadPoolExecutor.class)))
                 .thenThrow(new IllegalStateException(
                         "Simulation execution failed."
                 ));
@@ -172,7 +178,7 @@ class SimulationRunManagerTest {
     @Test
     void getRun_shouldReturnPersistedRun() {
 
-        when(simulationService.runSimulation())
+        when(simulationService.runSimulation(any(), any(ThreadPoolExecutor.class)))
                 .thenReturn(createReport());
 
         SimulationRunSnapshot queuedRun =
@@ -258,8 +264,10 @@ class SimulationRunManagerTest {
                 simulationRunRepository,
                 rejectingExecutor,
                 simulatorFixtureService,
-                transactionExecutor,
-                100
+                5,
+                5,
+                100,
+                60L
         );
 
         SimulationRunSnapshot failedRun =
@@ -297,8 +305,10 @@ class SimulationRunManagerTest {
                 simulationRunRepository,
                 failingExecutor,
                 simulatorFixtureService,
-                transactionExecutor,
-                100
+                5,
+                5,
+                100,
+                60L
         );
 
         SimulationRunSnapshot failedRun =

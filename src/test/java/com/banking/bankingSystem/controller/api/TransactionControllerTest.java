@@ -36,6 +36,9 @@ class TransactionControllerTest {
     private static final String IDEMPOTENCY_KEY =
             "test-idempotency-key-001";
 
+    private static final String DESTINATION_ACCOUNT_NUMBER =
+            "2000000000000002";
+
     @BeforeEach
     void setUp() {
         transactionProcessingService =
@@ -136,12 +139,19 @@ class TransactionControllerTest {
     }
 
     @Test
-    void transfer_shouldValidateBothAccountsAndProcessTransaction() {
+    void transfer_shouldValidateSourceAndProcessTransaction() {
         TransferRequest request = new TransferRequest(
                 1L,
-                2L,
+                DESTINATION_ACCOUNT_NUMBER,
                 new BigDecimal("300.00")
         );
+
+        Account destinationAccount = mock(Account.class);
+        when(destinationAccount.getAccountId()).thenReturn(2L);
+
+        when(accountService.getAccountByAccountNumber(
+                DESTINATION_ACCOUNT_NUMBER
+        )).thenReturn(destinationAccount);
 
         Transaction transaction = createTransaction(
                 TransactionType.TRANSFER,
@@ -163,7 +173,13 @@ class TransactionControllerTest {
         ).join();
 
         verify(accountService).validateAccountOwnership(1L, 101L);
-        verify(accountService).validateAccountOwnership(2L, 101L);
+        verify(accountService).getAccountByAccountNumber(
+                DESTINATION_ACCOUNT_NUMBER
+        );
+        verify(accountService).validateAccountActive(destinationAccount);
+
+        verify(accountService, never())
+                .validateAccountOwnership(2L, 101L);
 
         verify(transactionProcessingService).transferAsync(
                 IDEMPOTENCY_KEY,
@@ -184,7 +200,7 @@ class TransactionControllerTest {
     void transfer_whenSourceOwnershipFails_shouldNotProcessTransaction() {
         TransferRequest request = new TransferRequest(
                 1L,
-                2L,
+                DESTINATION_ACCOUNT_NUMBER,
                 new BigDecimal("300.00")
         );
 
@@ -204,7 +220,7 @@ class TransactionControllerTest {
         verify(accountService).validateAccountOwnership(1L, 101L);
 
         verify(accountService, never())
-                .validateAccountOwnership(2L, 101L);
+                .getAccountByAccountNumber(anyString());
 
         verifyNoInteractions(transactionProcessingService);
     }

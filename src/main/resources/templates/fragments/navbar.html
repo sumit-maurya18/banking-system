@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<nav th:fragment="navbar(role)" class="bank-navbar">
+    <div class="bank-container bank-navbar-content">
+
+        <a class="bank-brand" th:href="@{/}">
+            <span class="bank-brand-icon">
+                <i class="bi bi-bank"></i>
+            </span>
+
+            <span>
+                <span class="bank-brand-name">Banking System</span>
+                <span class="bank-navbar-subtitle"
+                      th:text="${role} + ' Portal'">Portal</span>
+            </span>
+        </a>
+
+        <div class="bank-nav-actions">
+            <span class="bank-user-role"
+                  th:text="${#authentication.name}">user@example.com</span>
+
+            <form th:action="@{/logout}" method="post">
+                <button type="submit" class="bank-btn bank-btn-secondary bank-logout-btn">
+                    <i class="bi bi-box-arrow-right"></i>
+                    Logout
+                </button>
+            </form>
+        </div>
+
+    </div>
+</nav>
+
+</body>
+</html>
